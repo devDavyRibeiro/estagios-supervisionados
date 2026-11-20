@@ -1,0 +1,31 @@
+{
+  "name": "back-estagios",
+  "version": "1.0.0",
+  "description": "back-end de estagios supervisionados",
+  "keywords": [
+    "back-end",
+    "sequelize",
+    "express.js"
+  ],
+  "license": "MIT",
+  "author": "devDavyRibeiro",
+  "type": "module",
+  "main": "index.js",
+  "scripts": {
+    "dev": "tsx watch --inspect src/server.ts",
+    "build": "tsc",
+    "start": "node dist/server.js"
+  },
+  "devDependencies": {
+    "@types/cors": "^2.8.19",
+    "@types/express": "^5.0.6",
+    "@types/node": "^26.6.6",
+    "express": "^5.3.0",
+    "tsx": "^4.23.15",
+    "typescript": "^7.0.2"
+  },
+  "dependencies": {
+    "cors": "^2.8.6",
+    "dotenv": "^18.0.10"
+  }
+}
