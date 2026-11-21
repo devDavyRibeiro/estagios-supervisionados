@@ -9,12 +9,13 @@ import {
   PrimaryKey,
   Table,
 } from 'sequelize-typescript'
+import type { ICreateUser, IUser } from '../interfaces/usuario.interface.js'
 
 @Table({
   tableName: 'users',
   timestamps: false,
 })
-export class User extends Model<User> {
+export class User extends Model<IUser, ICreateUser> {
   @PrimaryKey
   @AutoIncrement
   @Column(DataType.INTEGER)

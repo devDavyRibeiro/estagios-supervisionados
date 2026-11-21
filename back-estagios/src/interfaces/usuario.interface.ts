@@ -1,0 +1,17 @@
+export interface IUser {
+  id: number
+  nome: string
+  email: string
+  senha_hash: string
+  perfil: string
+  ativo: boolean
+}
+
+export type ICreateUser = Omit<IUser, 'id'>
+export type IUpdateUser = Partial<ICreateUser>
+export type IUserResponse = Omit<IUser, 'senha_hash'>
+
+export function toUsuarioResponse(usuario: IUser): IUserResponse {
+  const { senha_hash: _senhaHash, ...dadosPublicos } = usuario
+  return dadosPublicos
+}

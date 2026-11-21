@@ -1,20 +1,23 @@
 import express from 'express'
-
-import { Router, Request, Response } from 'express';
+import { usuarioRouter } from './routes/usuario.route.js'
+import { sequelize } from './database.js'
 
 const app = express();
-
-const route = Router()
-
 app.use(express.json())
+app.use('/api/usuarios', usuarioRouter)
 
-route.get('/', (req: Request, res: Response) => {
-  res.json({ message: 'hello world with Typescript' })
-})
+const port = Number(process.env.PORT ?? 3000)
 
-app.use(route)
+async function startServer(): Promise<void> {
+  try {
+    await sequelize.authenticate()
+    app.listen(port, () => {
+      console.log(`Servidor rodando na porta ${port}`)
+    })
+  } catch (error) {
+    console.error('Não foi possível conectar ao banco de dados:', error)
+    process.exitCode = 1
+  }
+}
 
-
-app.listen(3000, () => {
-  console.log('Servidor rodando na porta 3000')
-})
+void startServer()
