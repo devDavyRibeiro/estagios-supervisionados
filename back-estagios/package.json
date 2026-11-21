@@ -15,7 +15,7 @@
     "dev": "tsx watch --inspect src/server.ts",
     "build": "tsc",
     "start": "node dist/server.js",
-    "migration": "npx sequelize-cli model:generate --name",
+    "migration": "npx sequelize-cli migration:generate --name",
     "migrate": "npx sequelize-cli db:migrate"
   },
   "devDependencies": {
