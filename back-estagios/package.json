@@ -14,18 +14,24 @@
   "scripts": {
     "dev": "tsx watch --inspect src/server.ts",
     "build": "tsc",
-    "start": "node dist/server.js"
+    "start": "node dist/server.js",
+    "migration":"npx sequelize-cli model:generate --name",
+    "migrate":"npx sequelize-cli db:migrate"
   },
   "devDependencies": {
     "@types/cors": "^2.8.19",
     "@types/express": "^5.0.6",
     "@types/node": "^26.6.6",
     "express": "^5.3.0",
+    "sequelize-cli": "^6.6.5",
     "tsx": "^4.23.15",
     "typescript": "^7.0.2"
   },
   "dependencies": {
     "cors": "^2.8.6",
-    "dotenv": "^18.0.10"
+    "dotenv": "^18.0.10",
+    "express-oas-generator": "^1.0.48",
+    "sequelize": "^6.37.8",
+    "sqlite3": "^6.0.1"
   }
 }
