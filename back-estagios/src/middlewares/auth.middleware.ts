@@ -1,5 +1,5 @@
 import type { RequestHandler } from 'express'
-import { verify } from 'jsonwebtoken'
+import jwt from 'jsonwebtoken'
 
 export const autenticarJWT: RequestHandler = (req, res, next) => {
   const jwtSecret = process.env.JWT_SECRET
@@ -17,7 +17,7 @@ export const autenticarJWT: RequestHandler = (req, res, next) => {
   }
 
   try {
-    const payload = verify(token, jwtSecret, { algorithms: ['HS256'] })
+    const payload = jwt.verify(token, jwtSecret, { algorithms: ['HS256'] })
     if (typeof payload === 'string' || !payload.sub) {
       res.status(401).json({ erro: 'Token inválido.' })
       return

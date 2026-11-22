@@ -1,6 +1,6 @@
 import type { Request, Response } from 'express'
 import { compare, hash } from 'bcryptjs'
-import { sign } from 'jsonwebtoken'
+import jwt from 'jsonwebtoken'
 import { UserModel } from '../models/User.js'
 import {
   toUsuarioResponse,
@@ -75,7 +75,7 @@ export async function loginUsuario(req: Request, res: Response): Promise<void> {
       return
     }
 
-    const token = sign(
+    const token = jwt.sign(
       { perfil: usuario.perfil },
       jwtSecret,
       {
