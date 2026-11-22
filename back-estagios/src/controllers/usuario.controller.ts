@@ -141,15 +141,14 @@ export async function atualizarUsuario(
     res.status(400).json({mensage: 'O id informado é inválido.' })
     return
   }
-  const { senha_hash, ...camposAtualizados } = req.body as IUpdateUser
+  const atualizacoes = req.body as IUpdateUser
   try {
     const usuario = await UserModel.findByPk(id)
     if (!usuario) {
       res.status(404).json({mensage: 'Usuário não encontrado.' })
       return
     }
-    const atualizacoes: Partial<ICreateUser> = { ...camposAtualizados }
-
+  
     if (Object.keys(atualizacoes).length === 0) {
       res.status(400).json({ erro: 'Informe ao menos um campo para atualizar.' })
       return
