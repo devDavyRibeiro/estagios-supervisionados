@@ -7,6 +7,11 @@ export interface IUser {
   ativo: boolean
 }
 
+export interface ILoginUser {
+  email: string
+  senha_hash: string
+}
+
 export type ICreateUser = Omit<IUser, 'id'>
 export type IUpdateUser = Partial<ICreateUser>
 export type IUserResponse = Omit<IUser, 'senha_hash'>

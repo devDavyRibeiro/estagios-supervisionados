@@ -1,3 +1,5 @@
+import 'dotenv/config'
+
 import express from 'express'
 import { usuarioRouter } from './routes/usuario.route.js'
 import { sequelize } from './database.js'

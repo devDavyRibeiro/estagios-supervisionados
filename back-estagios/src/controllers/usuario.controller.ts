@@ -1,12 +1,14 @@
 import type { Request, Response } from 'express'
-import { hash } from 'bcryptjs'
+import { compare, hash } from 'bcryptjs'
+import { sign } from 'jsonwebtoken'
 import { UserModel } from '../models/User.js'
 import {
   toUsuarioResponse,
   type ICreateUser,
+  type ILoginUser,
   type IUser,
   type IUpdateUser,
-  IUserResponse,
+  type IUserResponse,
 } from '../interfaces/usuario.interface.js'
 import { UserClass } from '../classes/user.class.js';
 
@@ -37,7 +39,7 @@ export async function criarUsuario(req: Request, res: Response): Promise<void> {
       return
     }
     const usuarioNovo = await UserModel.create({
-      senha_hash: await hash(senha_hash, process.env.HASH!),
+      senha_hash: await hash(senha_hash, 10),
       email,
       ...usuario
 
@@ -46,6 +48,46 @@ export async function criarUsuario(req: Request, res: Response): Promise<void> {
   } catch (error) {
     console.error('Erro ao criar usuário:', error)
     res.status(500).json({ erro: 'Não foi possível criar o usuário.' })
+  }
+}
+
+export async function loginUsuario(req: Request, res: Response): Promise<void> {
+  const { email, senha_hash } = req.body as Partial<ILoginUser>
+  if (typeof email !== 'string' || !email.trim() || typeof senha_hash !== 'string' || !senha_hash) {
+    res.status(400).json({ erro: 'Informe email e senha.' })
+    return
+  }
+
+  const jwtSecret = process.env.JWT_SECRET
+  if (!jwtSecret) {
+    console.error('A variável JWT_SECRET não está configurada.')
+    res.status(500).json({ erro: 'A autenticação não está configurada no servidor.' })
+    return
+  }
+
+  try {
+    const usuario = await UserModel.findOne({
+      where: { email: email.trim() },
+    })
+
+    if (!usuario || !usuario.ativo || !(await compare(senha_hash, usuario.senha_hash))) {
+      res.status(401).json({ erro: 'Email ou senha inválidos.' })
+      return
+    }
+
+    const token = sign(
+      { perfil: usuario.perfil },
+      jwtSecret,
+      { expiresIn: '1d' },
+    )
+
+    res.status(200).json({
+      token,
+      usuario: toUsuarioResponse(usuario.get({ plain: true }) as IUser),
+    })
+  } catch (error) {
+    console.error('Erro ao autenticar usuário:', error)
+    res.status(500).json({ erro: 'Não foi possível realizar o login.' })
   }
 }
 
