@@ -1,4 +1,5 @@
 import type { Request, Response } from 'express'
+import { hash } from 'bcryptjs'
 import { UserModel } from '../models/User.js'
 import {
   toUsuarioResponse,
@@ -27,29 +28,21 @@ function hasRequiredUserFields(body: Partial<ICreateUser>): body is ICreateUser 
 }
 
 export async function criarUsuario(req: Request, res: Response): Promise<void> {
-  const {senha_hash, email} = req.body as IUser 
-  if (!hasRequiredUserFields(req.body)) {
-    res.status(400).json({
-      erro: 'Informe nome, email, senha_hash, perfil e ativo com valores válidos.',
-    })
-    return
-  }
-
   try {
-    if (await UserClass.isExistEmail(email)) {
+    const {senha_hash,email,...usuario} = req.body as ICreateUser
+    if (await UserClass.isExistEmail(req.body.email)) {
       res.status(400).json({
         erro: 'Email já existente',
       })
       return
     }
-    const usuario = await UserModel.create({
-      nome: req.body.nome,
-      email: req.body.email,
-      senha_hash: req.body.senha_hash,
-      perfil: req.body.perfil,
-      ativo: req.body.ativo,
+    const usuarioNovo = await UserModel.create({
+      senha_hash: await hash(senha_hash, process.env.HASH!),
+      email,
+      ...usuario
+
     })
-    res.status(201).json(toUsuarioResponse(usuario.get({ plain: true }) as IUser))
+    res.status(201).json(toUsuarioResponse(usuarioNovo.get({ plain: true }) as IUser))
   } catch (error) {
     console.error('Erro ao criar usuário:', error)
     res.status(500).json({ erro: 'Não foi possível criar o usuário.' })
@@ -102,13 +95,20 @@ export async function atualizarUsuario(
     res.status(400).json({mensage: 'O id informado é inválido.' })
     return
   }
-  const atualizacoes = req.body as IUpdateUser
+  const { senha_hash, ...camposAtualizados } = req.body as IUpdateUser
   try {
     const usuario = await UserModel.findByPk(id)
     if (!usuario) {
       res.status(404).json({mensage: 'Usuário não encontrado.' })
       return
     }
+    const atualizacoes: Partial<ICreateUser> = { ...camposAtualizados }
+
+    if (Object.keys(atualizacoes).length === 0) {
+      res.status(400).json({ erro: 'Informe ao menos um campo para atualizar.' })
+      return
+    }
+
     await usuario.update(atualizacoes)
     res.status(200).json({mensage:'Usuário atualizado com sucesso'})
   } catch (error) {
