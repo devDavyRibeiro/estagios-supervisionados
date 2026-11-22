@@ -78,7 +78,11 @@ export async function loginUsuario(req: Request, res: Response): Promise<void> {
     const token = sign(
       { perfil: usuario.perfil },
       jwtSecret,
-      { expiresIn: '1d' },
+      {
+        algorithm: 'HS256',
+        subject: String(usuario.id),
+        expiresIn: '1d',
+      },
     )
 
     res.status(200).json({
