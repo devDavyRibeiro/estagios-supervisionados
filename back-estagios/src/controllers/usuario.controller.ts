@@ -9,15 +9,12 @@ import {
   type IUser,
   type IUpdateUser,
   type IUserResponse,
+  type IUpdateSenha
 } from '../interfaces/usuario.interface.js'
 import { UserClass } from '../classes/user.class.js';
 
 type IdParams = { id: string }
 
-function isValidId(rawId: string | undefined | null): number | null {
-  const id = Number(rawId)
-  return Number.isInteger(id) && id > 0 ? id : null
-}
 
 function hasRequiredUserFields(body: Partial<ICreateUser>): body is ICreateUser {
   return (
@@ -39,7 +36,7 @@ export async function criarUsuario(req: Request, res: Response): Promise<void> {
       return
     }
     const usuarioNovo = await UserModel.create({
-      senha_hash: await hash(senha_hash, 10),
+      senha_hash: await hash(senha_hash, Number(process.env.HASH!)),
       email,
       ...usuario
 
@@ -112,7 +109,7 @@ export async function buscarUsuario(
   req: Request<IdParams>,
   res: Response,
 ): Promise<void> {
-  const id = isValidId(req.params.id)
+  const id = UserClass.isValidId(req.params.id)
   if (id === null) {
     res.status(400).json({ erro: 'O id informado é inválido.' })
     return
@@ -136,7 +133,7 @@ export async function atualizarUsuario(
   req: Request,
   res: Response,
 ): Promise<void> {
-  const id = isValidId(req.params.id as string)
+  const id = UserClass.isValidId(req.params.id as string)
   if (id === null) {
     res.status(400).json({mensage: 'O id informado é inválido.' })
     return
@@ -166,7 +163,7 @@ export async function excluirUsuario(
   req: Request,
   res: Response,
 ): Promise<void> {
-  const id = isValidId(req.params.id as string)
+  const id = UserClass.isValidId(req.params.id as string)
   if (id === null) {
     res.status(400).json({mensage: 'O id informado é inválido.' })
     return
@@ -186,3 +183,31 @@ export async function excluirUsuario(
     res.status(500).json({mensage: 'Não foi possível excluir o usuário.' })
   }
 }
+
+export async function atualizarSenha(req:Request,res:Response):Promise<void>{
+  const id = UserClass.isValidId(req.params.id as string)
+  const {senha_hash} = req.body as IUpdateSenha 
+  if (id === null) {
+    res.status(400).json({mensage: 'O id informado é inválido.' })
+    return
+  }
+  const atualizacao = await hash(senha_hash, Number(process.env.HASH!))
+  try {
+    const usuario = await UserModel.findByPk(id)
+    if (!usuario) {
+      res.status(404).json({mensage: 'Usuário não encontrado.' })
+      return
+    }
+  
+    if (Object.keys(atualizacao).length === 0) {
+      res.status(400).json({ erro: 'Informe ao menos um campo para atualizar.' })
+      return
+    }
+
+    await usuario.update({senha_hash:atualizacao})
+    res.status(200).json({mensage:'Usuário atualizado com sucesso'})
+  } catch (error) {
+    console.error('Erro ao atualizar usuário:', error)
+    res.status(500).json({mensage: 'Não foi possível atualizar o usuário.' })
+  }
+} 

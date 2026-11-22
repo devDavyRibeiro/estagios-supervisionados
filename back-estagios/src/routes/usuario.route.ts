@@ -1,5 +1,6 @@
 import { Router } from 'express'
 import {
+    atualizarSenha,
   atualizarUsuario,
   buscarUsuario,
   criarUsuario,
@@ -24,5 +25,5 @@ usuarioRouter.get('/', listarUsuarios)
 usuarioRouter.route('/:id')
   .get(buscarUsuario)
   .put(atualizarUsuario)
-  .patch(atualizarUsuario)
+  .patch(atualizarSenha)
   .delete(excluirUsuario)

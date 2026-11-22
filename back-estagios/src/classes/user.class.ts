@@ -16,4 +16,8 @@ export class UserClass {
 
     return user !== null
   }
+  public static isValidId(rawId: string | undefined | null): number | null {
+    const id = Number(rawId)
+    return Number.isInteger(id) && id > 0 ? id : null
+  }
 }
