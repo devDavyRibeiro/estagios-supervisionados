@@ -15,7 +15,7 @@ import type { ICreateUser, IUser } from '../interfaces/usuario.interface.js'
   tableName: 'users',
   timestamps: false,
 })
-export class User extends Model<IUser, ICreateUser> {
+export class UserModel extends Model<IUser, ICreateUser> {
   @PrimaryKey
   @AutoIncrement
   @Column(DataType.INTEGER)
@@ -40,4 +40,5 @@ export class User extends Model<IUser, ICreateUser> {
   @AllowNull(false)
   @Column(DataType.BOOLEAN)
   declare ativo: boolean
+
 }
