@@ -42,6 +42,12 @@ import {
   loginUsuario,
 } from '../src/controllers/usuario.controller.js'
 import { autenticarJWT } from '../src/middlewares/auth.middleware.js'
+import {
+  validarAtualizacaoSenhaUsuario,
+  validarAtualizacaoUsuario,
+  validarCriacaoUsuario,
+  validarLoginUsuario,
+} from '../src/middlewares/usuario.middleware.js'
 import { UserClass } from '../src/classes/user.class.js'
 import { toUsuarioResponse } from '../src/interfaces/usuario.interface.js'
 import {
@@ -183,6 +189,24 @@ describe('schemas de usuário', () => {
     expect(usuarioUpdateSchema.safeParse({}).success).toBe(false)
     expect(usuarioUpdateSchema.safeParse({ senha_hash: 'exposta' }).success).toBe(false)
     expect(usuarioPasswordUpdateSchema.safeParse({ senha_hash: '' }).success).toBe(false)
+  })
+
+  describe('middlewares de validação de usuário', () => {
+    it.each([
+      ['criação', validarCriacaoUsuario],
+      ['login', validarLoginUsuario],
+      ['atualização', validarAtualizacaoUsuario],
+      ['atualização de senha', validarAtualizacaoSenhaUsuario],
+    ])('rejeita dados inválidos na %s', (_operacao, middleware) => {
+      const req = { body: {} } as Request
+      const res = responseMock()
+      const next = vi.fn() as unknown as NextFunction & ReturnType<typeof vi.fn>
+
+      middleware(req, res, next)
+
+      expect(res.status).toHaveBeenCalledWith(400)
+      expect(next).not.toHaveBeenCalled()
+    })
   })
 
   it('aceita somente ids inteiros positivos e seguros', () => {
