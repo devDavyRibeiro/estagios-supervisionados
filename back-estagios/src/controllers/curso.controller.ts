@@ -1,5 +1,5 @@
 import type { Request, Response } from 'express'
-import type { CursoCreate } from '../schemas/cadastro.schema.js'
+import type { CursoCreate } from '../schemas/curso.schema.js'
 import { cursoService } from '../services/cadastro.service.js'
 import { responderErro } from '../utils/http-error.js'
 import {

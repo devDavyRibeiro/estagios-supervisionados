@@ -2,14 +2,9 @@ import { AlunoModel } from '../models/Aluno.js'
 import { ConcedenteModel } from '../models/Concedente.js'
 import { CursoModel } from '../models/Curso.js'
 import { UserModel } from '../models/User.js'
-import type {
-  AlunoCreate,
-  AlunoUpdate,
-  ConcedenteCreate,
-  ConcedenteUpdate,
-  CursoCreate,
-  CursoUpdate,
-} from '../schemas/cadastro.schema.js'
+import type { AlunoCreate, AlunoUpdate } from '../schemas/aluno.schema.js'
+import type { ConcedenteCreate, ConcedenteUpdate } from '../schemas/concedente.schema.js'
+import type { CursoCreate, CursoUpdate } from '../schemas/curso.schema.js'
 
 export const cursoService = {
   listar: () => CursoModel.findAll({ order: [['id', 'ASC']] }),

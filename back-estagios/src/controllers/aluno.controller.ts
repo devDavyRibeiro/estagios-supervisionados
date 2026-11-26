@@ -1,5 +1,5 @@
 import type { Request, Response } from 'express'
-import type { AlunoCreate, AlunoFilter } from '../schemas/cadastro.schema.js'
+import type { AlunoCreate, AlunoFilter } from '../schemas/aluno.schema.js'
 import { alunoService } from '../services/cadastro.service.js'
 import { responderErro } from '../utils/http-error.js'
 import {

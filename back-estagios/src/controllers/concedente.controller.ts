@@ -1,5 +1,5 @@
 import type { Request, Response } from 'express'
-import type { ConcedenteCreate } from '../schemas/cadastro.schema.js'
+import type { ConcedenteCreate } from '../schemas/concedente.schema.js'
 import { concedenteService } from '../services/cadastro.service.js'
 import { responderErro } from '../utils/http-error.js'
 import {

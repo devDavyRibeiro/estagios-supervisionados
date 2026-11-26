@@ -2,7 +2,7 @@ import {
   alunoCreateSchema,
   alunoFilterSchema,
   alunoUpdateSchema,
-} from '../schemas/cadastro.schema.js'
+} from '../schemas/aluno.schema.js'
 import { validarSchema } from './validar-schema.middleware.js'
 
 export const validarCriacaoAluno = validarSchema(alunoCreateSchema)
