@@ -1,5 +1,5 @@
 'use strict';
-
+require('dotenv').config()
 function obterSenhaHash() {
   const senhaHash = process.env.HASH_SENHA
   if (!senhaHash) {
