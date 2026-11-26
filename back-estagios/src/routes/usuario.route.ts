@@ -8,7 +8,7 @@ import {
   listarUsuarios,
   loginUsuario,
 } from '../controllers/usuario.controller.js'
-import { autenticarJWT } from '../middlewares/auth.middleware.js'
+import { autenticarJWT, autorizarPerfis } from '../middlewares/auth.middleware.js'
 import {
   validarAtualizacaoSenhaUsuario,
   validarAtualizacaoUsuario,
@@ -20,12 +20,11 @@ export const usuarioRouter = Router()
 
 // Cadastro e login são públicos.
 usuarioRouter.post('/login', validarLoginUsuario, loginUsuario)
-usuarioRouter.route('/')
-  .post(validarCriacaoUsuario, criarUsuario)
 
 // As consultas, alterações e exclusões exigem um JWT válido.
-usuarioRouter.use(autenticarJWT)
+usuarioRouter.use(autenticarJWT,autorizarPerfis('ADM','SEC'))
 
+usuarioRouter.route('/').post(validarCriacaoUsuario, criarUsuario)
 usuarioRouter.get('/', listarUsuarios)
 
 usuarioRouter.route('/:id')
