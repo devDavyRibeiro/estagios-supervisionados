@@ -7,6 +7,8 @@ const mocks = vi.hoisted(() => ({
   findAll: vi.fn(),
   findByPk: vi.fn(),
   create: vi.fn(),
+  alunoCreate: vi.fn(),
+  transaction: vi.fn(),
   hash: vi.fn(),
   compare: vi.fn(),
   sign: vi.fn(),
@@ -19,7 +21,12 @@ vi.mock('../src/models/User.js', () => ({
     findAll: mocks.findAll,
     findByPk: mocks.findByPk,
     create: mocks.create,
+    sequelize: { transaction: mocks.transaction },
   },
+}))
+
+vi.mock('../src/models/Aluno.js', () => ({
+  AlunoModel: { create: mocks.alunoCreate },
 }))
 
 vi.mock('bcryptjs', () => ({ hash: mocks.hash, compare: mocks.compare }))
@@ -37,6 +44,13 @@ import {
 import { autenticarJWT } from '../src/middlewares/auth.middleware.js'
 import { UserClass } from '../src/classes/user.class.js'
 import { toUsuarioResponse } from '../src/interfaces/usuario.interface.js'
+import {
+  usuarioCreateSchema,
+  usuarioIdSchema,
+  usuarioLoginSchema,
+  usuarioPasswordUpdateSchema,
+  usuarioUpdateSchema,
+} from '../src/schemas/usuario.schema.js'
 
 function responseMock() {
   return {
@@ -162,6 +176,35 @@ describe('toUsuarioResponse', () => {
   })
 })
 
+describe('schemas de usuário', () => {
+  it('exige dados acadêmicos válidos ao cadastrar perfil de aluno', () => {
+    const aluno = {
+      ...entradaCadastro,
+      perfil: 'ALU',
+      matricula: '20260001',
+      curso_id: 2,
+      situacao_matricula: 'Regular',
+    }
+
+    expect(usuarioCreateSchema.safeParse(aluno).success).toBe(true)
+    expect(usuarioCreateSchema.safeParse({ ...aluno, situacao_matricula: 'Pendente' }).success).toBe(false)
+    expect(usuarioCreateSchema.safeParse({ ...aluno, curso_id: undefined }).success).toBe(false)
+  })
+
+  it('valida email e impede atualizações vazias ou campos desconhecidos', () => {
+    expect(usuarioLoginSchema.safeParse({ email: 'inválido', senha_hash: 'senha' }).success).toBe(false)
+    expect(usuarioUpdateSchema.safeParse({}).success).toBe(false)
+    expect(usuarioUpdateSchema.safeParse({ senha_hash: 'exposta' }).success).toBe(false)
+    expect(usuarioPasswordUpdateSchema.safeParse({ senha_hash: '' }).success).toBe(false)
+  })
+
+  it('aceita somente ids inteiros positivos e seguros', () => {
+    expect(usuarioIdSchema.safeParse('42').data).toBe(42)
+    expect(usuarioIdSchema.safeParse('1e2').success).toBe(false)
+    expect(usuarioIdSchema.safeParse('9007199254740992').success).toBe(false)
+  })
+})
+
 describe('criarUsuario', () => {
   it('cadastra o usuário com senha em hash e não devolve o hash', async () => {
     const novo = usuario()
@@ -184,7 +227,51 @@ describe('criarUsuario', () => {
     await criarUsuario(requestMock({ body: entradaCadastro }), res)
 
     expect(res.status).toHaveBeenCalledWith(400)
-    expect(res.json).toHaveBeenCalledWith({ erro: 'Email já existente' })
+    expect(res.json).toHaveBeenCalledWith({ erro: 'Email já existente.' })
+    expect(mocks.create).not.toHaveBeenCalled()
+  })
+
+  it('cria aluno junto com a conta na mesma transação', async () => {
+    const novo = usuario({ perfil: 'aluno' })
+    const transacao = { id: 'transacao' }
+    const dadosAcademicos = {
+      matricula: '20260001',
+      curso_id: 2,
+      situacao_matricula: 'Regular',
+    }
+    mocks.findOne.mockResolvedValue(null)
+    mocks.create.mockResolvedValue(novo)
+    mocks.transaction.mockImplementation(async (executar) => executar(transacao))
+    const res = responseMock()
+
+    await criarUsuario(requestMock({ body: {
+      ...entradaCadastro,
+      perfil: 'aluno',
+      ...dadosAcademicos,
+    } }), res)
+
+    expect(mocks.transaction).toHaveBeenCalledOnce()
+    expect(mocks.create).toHaveBeenCalledWith({
+      nome: entradaCadastro.nome,
+      email: entradaCadastro.email,
+      senha_hash: 'hash-gerado',
+      perfil: 'aluno',
+      ativo: true,
+    }, { transaction: transacao })
+    expect(mocks.alunoCreate).toHaveBeenCalledWith({
+      ...dadosAcademicos,
+      usuario_id: novo.id,
+    }, { transaction: transacao })
+    expect(res.status).toHaveBeenCalledWith(201)
+  })
+
+  it('não cadastra usuário com perfil aluno sem dados acadêmicos válidos', async () => {
+    const res = responseMock()
+
+    await criarUsuario(requestMock({ body: { ...entradaCadastro, perfil: 'ALU' } }), res)
+
+    expect(res.status).toHaveBeenCalledWith(400)
+    expect(mocks.findOne).not.toHaveBeenCalled()
     expect(mocks.create).not.toHaveBeenCalled()
   })
 
@@ -446,7 +533,7 @@ describe('atualizarSenha', () => {
     mocks.findByPk.mockResolvedValue(null)
     const res = responseMock()
     await atualizarSenha(requestMock({ id: '7', body: { senha_hash: 'nova' } }), res)
-    expect(mocks.hash).toHaveBeenCalledWith('nova', 10)
+    expect(mocks.hash).not.toHaveBeenCalled()
     expect(res.status).toHaveBeenCalledWith(404)
   })
 
@@ -479,12 +566,20 @@ describe('atualizarSenha', () => {
     log.mockRestore()
   })
 
-  it('propaga rejeição do hash, que ocorre antes do try no código atual', async () => {
+  it('responde 500 quando a geração do hash falha', async () => {
     mocks.hash.mockRejectedValue(new Error('hash indisponível'))
-    await expect(atualizarSenha(
+    mocks.findByPk.mockResolvedValue(usuario())
+    const log = vi.spyOn(console, 'error').mockImplementation(() => undefined)
+    const res = responseMock()
+
+    await atualizarSenha(
       requestMock({ id: '7', body: { senha_hash: 'nova' } }),
-      responseMock(),
-    )).rejects.toThrow('hash indisponível')
+      res,
+    )
+
+    expect(res.status).toHaveBeenCalledWith(500)
+    expect(res.json).toHaveBeenCalledWith({ erro: 'Não foi possível atualizar a senha.' })
+    log.mockRestore()
   })
 })
 

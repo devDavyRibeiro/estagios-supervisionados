@@ -60,6 +60,18 @@ Construir um protótipo funcional para gerenciamento de estágios com controle d
 | **Direção** | `direcao@fatec.sp.gov.br` | `Senha123!` | Formalização final e assinatura simulada |
 | **Administrador** | `admin@fatec.sp.gov.br` | `Senha123!` | Gestão de cadastros e perfis |
 
+### 2.4 API de cadastros (Card 02)
+
+No backend (`back-estagios`), execute `npm run migrate` para criar as tabelas de cursos, alunos e concedentes. Inicie o servidor e consulte `/api-docs` para os schemas completos e exemplos. Todas as rotas abaixo exigem JWT Bearer de perfil `ADM`/`SEC` (também aceitos os nomes legados `admin`/`secretaria`); perfis de aluno recebem HTTP 403.
+
+| Recurso | Rotas |
+| :--- | :--- |
+| Cursos | `GET/POST /api/cursos`, `GET/PUT/DELETE /api/cursos/:id` |
+| Alunos | `GET/POST /api/alunos`, `GET/PUT/DELETE /api/alunos/:id` |
+| Concedentes | `GET/POST /api/concedentes`, `GET/PUT/DELETE /api/concedentes/:id` |
+
+O cadastro de aluno exige `usuario_id`, `matricula`, `curso_id` e `situacao_matricula` (`Regular` ou `Irregular`). Ao cadastrar uma conta com perfil `ALU`/`ALUNO`, envie também `matricula`, `curso_id` e `situacao_matricula` no corpo de `POST /api/usuarios`; a conta e o registro de aluno são gravados atomicamente. A consulta de alunos aceita os filtros `curso_id` e `situacao_matricula`. Exclusões são físicas e respeitam as FKs; por isso, um curso vinculado a alunos não pode ser removido.
+
 ---
 
 ## 3. Product Backlog e Cards de Histórias de Usuário (Método ARO)

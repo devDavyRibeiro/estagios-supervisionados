@@ -1,5 +1,6 @@
 import { Op } from 'sequelize'
 import { UserModel } from '../models/User.js'
+import { usuarioIdSchema } from '../schemas/usuario.schema.js'
 
 export class UserClass {
   public static async isExistEmail(email?: string, excludeUserId?: number): Promise<boolean> {
@@ -17,7 +18,7 @@ export class UserClass {
     return user !== null
   }
   public static isValidId(rawId: string | undefined | null): number | null {
-    const id = Number(rawId)
-    return Number.isInteger(id) && id > 0 ? id : null
+    const result = usuarioIdSchema.safeParse(rawId)
+    return result.success ? result.data : null
   }
 }

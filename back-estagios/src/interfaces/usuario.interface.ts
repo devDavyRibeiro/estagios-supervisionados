@@ -1,3 +1,10 @@
+import type {
+  UsuarioLogin,
+  UsuarioPasswordUpdate,
+  UsuarioUpdate,
+} from '../schemas/usuario.schema.js'
+import type { UsuarioCreate } from '../schemas/usuario.schema.js'
+
 export interface IUser {
   id: number
   nome: string
@@ -7,14 +14,10 @@ export interface IUser {
   ativo: boolean
 }
 
-export interface ILoginUser {
-  email: string
-  senha_hash: string
-}
-
-export type ICreateUser = Omit<IUser, 'id'>
-export type IUpdateUser = Omit<ICreateUser,'senha_hash'>
-export type IUpdateSenha = Pick<ICreateUser,'senha_hash'>
+export type ILoginUser = UsuarioLogin
+export type ICreateUser = Pick<UsuarioCreate, 'nome' | 'email' | 'senha_hash' | 'perfil' | 'ativo'>
+export type IUpdateUser = UsuarioUpdate
+export type IUpdateSenha = UsuarioPasswordUpdate
 export type IUserResponse = Omit<IUser, 'senha_hash'>
 
 export function toUsuarioResponse(usuario: IUser): IUserResponse {

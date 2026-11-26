@@ -1,57 +1,109 @@
 import type { Request, Response } from 'express'
 import { compare, hash } from 'bcryptjs'
 import jwt from 'jsonwebtoken'
+import { AlunoModel } from '../models/Aluno.js'
 import { UserModel } from '../models/User.js'
+import { dadosAlunoUsuarioSchema } from '../schemas/cadastro.schema.js'
+import {
+  usuarioCreateSchema,
+  usuarioIdSchema,
+  usuarioLoginSchema,
+  usuarioPasswordUpdateSchema,
+  usuarioUpdateSchema,
+} from '../schemas/usuario.schema.js'
+import { UserClass } from '../classes/user.class.js'
 import {
   toUsuarioResponse,
   type ICreateUser,
-  type ILoginUser,
   type IUser,
-  type IUpdateUser,
-  type IUserResponse,
-  type IUpdateSenha
 } from '../interfaces/usuario.interface.js'
-import { UserClass } from '../classes/user.class.js';
+import { responderErro } from '../utils/http-error.js'
 
-type IdParams = { id: string }
+function responderValidacao(res: Response, detalhes: unknown): void {
+  res.status(400).json({ erro: 'Dados inválidos.', detalhes })
+}
 
+function lerId(value: unknown): number | null {
+  const resultado = usuarioIdSchema.safeParse(value)
+  return resultado.success ? resultado.data : null
+}
 
-function hasRequiredUserFields(body: Partial<ICreateUser>): body is ICreateUser {
-  return (
-    typeof body.nome === 'string' && body.nome.length > 0 &&
-    typeof body.email === 'string' && body.email.length > 0 &&
-    typeof body.senha_hash === 'string' && body.senha_hash.length > 0 &&
-    typeof body.perfil === 'string' && body.perfil.length > 0 &&
-    typeof body.ativo === 'boolean'
-  )
+function obterHashRounds(): number {
+  const rounds = Number(process.env.HASH)
+  if (!Number.isInteger(rounds) || rounds < 4 || rounds > 31) {
+    throw new Error('A variável HASH deve definir um número de rounds bcrypt entre 4 e 31.')
+  }
+  return rounds
 }
 
 export async function criarUsuario(req: Request, res: Response): Promise<void> {
+  const validacao = usuarioCreateSchema.safeParse(req.body)
+  if (!validacao.success) {
+    responderValidacao(res, validacao.error.flatten())
+    return
+  }
+
+  const {
+    nome,
+    email,
+    senha_hash,
+    perfil,
+    ativo,
+    matricula,
+    curso_id,
+    situacao_matricula,
+  } = validacao.data
+  const ehAluno = ['ALU', 'ALUNO'].includes(perfil.toUpperCase())
+  const dadosAluno = ehAluno
+    ? dadosAlunoUsuarioSchema.safeParse({ matricula, curso_id, situacao_matricula })
+    : null
+
+  if (dadosAluno && !dadosAluno.success) {
+    responderValidacao(res, dadosAluno.error.flatten())
+    return
+  }
+
   try {
-    const {senha_hash,email,...usuario} = req.body as ICreateUser
-    if (await UserClass.isExistEmail(req.body.email)) {
-      res.status(400).json({
-        erro: 'Email já existente',
-      })
+    if (await UserClass.isExistEmail(email)) {
+      res.status(400).json({ erro: 'Email já existente.' })
       return
     }
-    const usuarioNovo = await UserModel.create({
-      senha_hash: await hash(senha_hash, Number(process.env.HASH!)),
-      email,
-      ...usuario
 
-    })
+    const dadosUsuario: ICreateUser = {
+      nome,
+      email,
+      senha_hash: await hash(senha_hash, obterHashRounds()),
+      perfil,
+      ativo,
+    }
+
+    let usuarioNovo: UserModel
+    if (dadosAluno?.success) {
+      const database = UserModel.sequelize
+      if (!database) throw new Error('O banco de dados não está configurado.')
+
+      usuarioNovo = await database.transaction(async (transaction) => {
+        const novoUsuario = await UserModel.create(dadosUsuario, { transaction })
+        await AlunoModel.create({
+          ...dadosAluno.data,
+          usuario_id: novoUsuario.id,
+        }, { transaction })
+        return novoUsuario
+      })
+    } else {
+      usuarioNovo = await UserModel.create(dadosUsuario)
+    }
+
     res.status(201).json(toUsuarioResponse(usuarioNovo.get({ plain: true }) as IUser))
   } catch (error) {
-    console.error('Erro ao criar usuário:', error)
-    res.status(500).json({ erro: 'Não foi possível criar o usuário.' })
+    responderErro(res, error, 'Não foi possível criar o usuário.')
   }
 }
 
 export async function loginUsuario(req: Request, res: Response): Promise<void> {
-  const { email, senha_hash } = req.body as Partial<ILoginUser>
-  if (typeof email !== 'string' || !email.trim() || typeof senha_hash !== 'string' || !senha_hash) {
-    res.status(400).json({ erro: 'Informe email e senha.' })
+  const validacao = usuarioLoginSchema.safeParse(req.body)
+  if (!validacao.success) {
+    responderValidacao(res, validacao.error.flatten())
     return
   }
 
@@ -63,9 +115,8 @@ export async function loginUsuario(req: Request, res: Response): Promise<void> {
   }
 
   try {
-    const usuario = await UserModel.findOne({
-      where: { email: email.trim() },
-    })
+    const { email, senha_hash } = validacao.data
+    const usuario = await UserModel.findOne({ where: { email } })
 
     if (!usuario || !usuario.ativo || !(await compare(senha_hash, usuario.senha_hash))) {
       res.status(401).json({ erro: 'Email ou senha inválidos.' })
@@ -87,29 +138,24 @@ export async function loginUsuario(req: Request, res: Response): Promise<void> {
       usuario: toUsuarioResponse(usuario.get({ plain: true }) as IUser),
     })
   } catch (error) {
-    console.error('Erro ao autenticar usuário:', error)
-    res.status(500).json({ erro: 'Não foi possível realizar o login.' })
+    responderErro(res, error, 'Não foi possível realizar o login.')
   }
 }
 
 export async function listarUsuarios(_req: Request, res: Response): Promise<void> {
   try {
     const usuarios = await UserModel.findAll({
-      attributes:['nome','email','perfil','ativo'],
-      order: [['id', 'ASC']] 
-    }) as IUserResponse[]
-    res.json(usuarios)
+      attributes: ['nome', 'email', 'perfil', 'ativo'],
+      order: [['id', 'ASC']],
+    })
+    res.status(200).json(usuarios)
   } catch (error) {
-    console.error('Erro ao listar usuários:', error)
-    res.status(500).json({ erro: 'Não foi possível listar os usuários.' })
+    responderErro(res, error, 'Não foi possível listar os usuários.')
   }
 }
 
-export async function buscarUsuario(
-  req: Request<IdParams>,
-  res: Response,
-): Promise<void> {
-  const id = UserClass.isValidId(req.params.id)
+export async function buscarUsuario(req: Request, res: Response): Promise<void> {
+  const id = lerId(req.params.id)
   if (id === null) {
     res.status(400).json({ erro: 'O id informado é inválido.' })
     return
@@ -122,92 +168,89 @@ export async function buscarUsuario(
       return
     }
 
-    res.json(toUsuarioResponse(usuario.get({ plain: true }) as IUser))
+    res.status(200).json(toUsuarioResponse(usuario.get({ plain: true }) as IUser))
   } catch (error) {
-    console.error('Erro ao buscar usuário:', error)
-    res.status(500).json({ erro: 'Não foi possível buscar o usuário.' })
+    responderErro(res, error, 'Não foi possível buscar o usuário.')
   }
 }
 
-export async function atualizarUsuario(
-  req: Request,
-  res: Response,
-): Promise<void> {
-  const id = UserClass.isValidId(req.params.id as string)
+export async function atualizarUsuario(req: Request, res: Response): Promise<void> {
+  const id = lerId(req.params.id)
   if (id === null) {
-    res.status(400).json({mensage: 'O id informado é inválido.' })
+    res.status(400).json({ erro: 'O id informado é inválido.' })
     return
   }
-  const atualizacoes = req.body as IUpdateUser
-  try {
-    const usuario = await UserModel.findByPk(id)
-    if (!usuario) {
-      res.status(404).json({mensage: 'Usuário não encontrado.' })
-      return
-    }
-  
-    if (Object.keys(atualizacoes).length === 0) {
-      res.status(400).json({ erro: 'Informe ao menos um campo para atualizar.' })
-      return
-    }
 
-    await usuario.update(atualizacoes)
-    res.status(200).json({mensage:'Usuário atualizado com sucesso'})
-  } catch (error) {
-    console.error('Erro ao atualizar usuário:', error)
-    res.status(500).json({mensage: 'Não foi possível atualizar o usuário.' })
-  }
-}
-
-export async function excluirUsuario(
-  req: Request,
-  res: Response,
-): Promise<void> {
-  const id = UserClass.isValidId(req.params.id as string)
-  if (id === null) {
-    res.status(400).json({mensage: 'O id informado é inválido.' })
+  const validacao = usuarioUpdateSchema.safeParse(req.body)
+  if (!validacao.success) {
+    responderValidacao(res, validacao.error.flatten())
     return
   }
 
   try {
+    if (validacao.data.email && await UserClass.isExistEmail(validacao.data.email, id)) {
+      res.status(400).json({ erro: 'Email já existente.' })
+      return
+    }
+
     const usuario = await UserModel.findByPk(id)
     if (!usuario) {
-      res.status(404).json({mensage: 'Usuário não encontrado.' })
+      res.status(404).json({ erro: 'Usuário não encontrado.' })
+      return
+    }
+
+    await usuario.update(validacao.data)
+    res.status(200).json({ mensagem: 'Usuário atualizado com sucesso.' })
+  } catch (error) {
+    responderErro(res, error, 'Não foi possível atualizar o usuário.')
+  }
+}
+
+export async function excluirUsuario(req: Request, res: Response): Promise<void> {
+  const id = lerId(req.params.id)
+  if (id === null) {
+    res.status(400).json({ erro: 'O id informado é inválido.' })
+    return
+  }
+
+  try {
+    const usuario = await UserModel.findByPk(id)
+    if (!usuario) {
+      res.status(404).json({ erro: 'Usuário não encontrado.' })
       return
     }
 
     await usuario.destroy()
     res.status(204).send()
   } catch (error) {
-    console.error('Erro ao excluir usuário:', error)
-    res.status(500).json({mensage: 'Não foi possível excluir o usuário.' })
+    responderErro(res, error, 'Não foi possível excluir o usuário.')
   }
 }
 
-export async function atualizarSenha(req:Request,res:Response):Promise<void>{
-  const id = UserClass.isValidId(req.params.id as string)
-  const {senha_hash} = req.body as IUpdateSenha 
+export async function atualizarSenha(req: Request, res: Response): Promise<void> {
+  const id = lerId(req.params.id)
   if (id === null) {
-    res.status(400).json({mensage: 'O id informado é inválido.' })
+    res.status(400).json({ erro: 'O id informado é inválido.' })
     return
   }
-  const atualizacao = await hash(senha_hash, Number(process.env.HASH!))
+
+  const validacao = usuarioPasswordUpdateSchema.safeParse(req.body)
+  if (!validacao.success) {
+    responderValidacao(res, validacao.error.flatten())
+    return
+  }
+
   try {
     const usuario = await UserModel.findByPk(id)
     if (!usuario) {
-      res.status(404).json({mensage: 'Usuário não encontrado.' })
-      return
-    }
-  
-    if (Object.keys(atualizacao).length === 0) {
-      res.status(400).json({ erro: 'Informe ao menos um campo para atualizar.' })
+      res.status(404).json({ erro: 'Usuário não encontrado.' })
       return
     }
 
-    await usuario.update({senha_hash:atualizacao})
-    res.status(200).json({mensage:'Usuário atualizado com sucesso'})
+    const senhaHash = await hash(validacao.data.senha_hash, obterHashRounds())
+    await usuario.update({ senha_hash: senhaHash })
+    res.status(200).json({ mensagem: 'Senha atualizada com sucesso.' })
   } catch (error) {
-    console.error('Erro ao atualizar usuário:', error)
-    res.status(500).json({mensage: 'Não foi possível atualizar o usuário.' })
+    responderErro(res, error, 'Não foi possível atualizar a senha.')
   }
-} 
+}

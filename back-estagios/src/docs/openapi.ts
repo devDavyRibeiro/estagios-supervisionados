@@ -3,10 +3,15 @@ export const openApiSpec = {
   info: {
     title: 'API de Estágios Supervisionados',
     version: '1.0.0',
-    description: 'Documentação da API de usuários.',
+    description: 'Documentação da API de gestão de estágios supervisionados.',
   },
   servers: [{ url: '/' }],
-  tags: [{ name: 'Usuários' }],
+  tags: [
+    { name: 'Usuários' },
+    { name: 'Cursos' },
+    { name: 'Alunos' },
+    { name: 'Concedentes' },
+  ],
   components: {
     securitySchemes: {
       bearerAuth: {
@@ -22,7 +27,7 @@ export const openApiSpec = {
           id: { type: 'integer', example: 1 },
           nome: { type: 'string', maxLength: 150, example: 'Ana Silva' },
           email: { type: 'string', format: 'email', maxLength: 150, example: 'ana@example.com' },
-          perfil: { type: 'string', maxLength: 50, example: 'admin' },
+          perfil: { type: 'string', maxLength: 50, example: 'ADM' },
           ativo: { type: 'boolean', example: true },
         },
         required: ['id', 'nome', 'email', 'perfil', 'ativo'],
@@ -33,8 +38,11 @@ export const openApiSpec = {
           nome: { type: 'string', maxLength: 150 },
           email: { type: 'string', format: 'email', maxLength: 150 },
           senha_hash: { type: 'string', format: 'password', description: 'Senha em texto puro; o servidor armazena somente o hash.' },
-          perfil: { type: 'string', maxLength: 50 },
+          perfil: { type: 'string', maxLength: 50, example: 'SEC' },
           ativo: { type: 'boolean' },
+          matricula: { type: 'string', maxLength: 50, description: 'Obrigatório para perfil ALU/ALUNO.' },
+          curso_id: { type: 'integer', minimum: 1, description: 'Obrigatório para perfil ALU/ALUNO.' },
+          situacao_matricula: { type: 'string', enum: ['Regular', 'Irregular'], description: 'Obrigatório para perfil ALU/ALUNO.' },
         },
         required: ['nome', 'email', 'senha_hash', 'perfil', 'ativo'],
       },
@@ -45,6 +53,88 @@ export const openApiSpec = {
           senha_hash: { type: 'string', format: 'password', description: 'Senha em texto puro.' },
         },
         required: ['email', 'senha_hash'],
+      },
+      Curso: {
+        type: 'object',
+        properties: {
+          id: { type: 'integer', example: 1 },
+          nome: { type: 'string', maxLength: 150, example: 'Análise e Desenvolvimento de Sistemas' },
+          carga_horaria_estagio: { type: 'integer', minimum: 1, example: 240 },
+          permite_equiparacao: { type: 'boolean', default: false, example: true },
+        },
+        required: ['id', 'nome', 'carga_horaria_estagio', 'permite_equiparacao'],
+      },
+      CriarCurso: {
+        type: 'object',
+        properties: {
+          nome: { type: 'string', maxLength: 150 },
+          carga_horaria_estagio: { type: 'integer', minimum: 1 },
+          permite_equiparacao: { type: 'boolean', default: false },
+        },
+        required: ['nome', 'carga_horaria_estagio'],
+      },
+      AtualizarCurso: {
+        type: 'object',
+        properties: {
+          nome: { type: 'string', maxLength: 150 },
+          carga_horaria_estagio: { type: 'integer', minimum: 1 },
+          permite_equiparacao: { type: 'boolean' },
+        },
+        minProperties: 1,
+      },
+      Aluno: {
+        type: 'object',
+        properties: {
+          id: { type: 'integer', example: 1 },
+          usuario_id: { type: 'integer', example: 5 },
+          matricula: { type: 'string', maxLength: 50, example: '2026000123' },
+          curso_id: { type: 'integer', example: 1 },
+          situacao_matricula: { type: 'string', enum: ['Regular', 'Irregular'] },
+          usuario: { $ref: '#/components/schemas/Usuario' },
+          curso: { $ref: '#/components/schemas/Curso' },
+        },
+        required: ['id', 'usuario_id', 'matricula', 'curso_id', 'situacao_matricula'],
+      },
+      CriarAluno: {
+        type: 'object',
+        properties: {
+          usuario_id: { type: 'integer', minimum: 1 },
+          matricula: { type: 'string', maxLength: 50 },
+          curso_id: { type: 'integer', minimum: 1 },
+          situacao_matricula: { type: 'string', enum: ['Regular', 'Irregular'] },
+        },
+        required: ['usuario_id', 'matricula', 'curso_id', 'situacao_matricula'],
+      },
+      Concedente: {
+        type: 'object',
+        properties: {
+          id: { type: 'integer', example: 1 },
+          razao_social: { type: 'string', maxLength: 150, example: 'Empresa Exemplo Ltda.' },
+          identificador: { type: 'string', maxLength: 50, example: '00.000.000/0001-00' },
+          contato: { type: 'string', maxLength: 100, example: 'contato@example.test' },
+          situacao_convenio_declarada: { type: 'string', maxLength: 50, example: 'Ativo' },
+        },
+        required: ['id', 'razao_social', 'identificador', 'contato', 'situacao_convenio_declarada'],
+      },
+      CriarConcedente: {
+        type: 'object',
+        properties: {
+          razao_social: { type: 'string', maxLength: 150 },
+          identificador: { type: 'string', maxLength: 50 },
+          contato: { type: 'string', maxLength: 100 },
+          situacao_convenio_declarada: { type: 'string', maxLength: 50 },
+        },
+        required: ['razao_social', 'identificador', 'contato', 'situacao_convenio_declarada'],
+      },
+      AtualizarConcedente: {
+        type: 'object',
+        properties: {
+          razao_social: { type: 'string', maxLength: 150 },
+          identificador: { type: 'string', maxLength: 50 },
+          contato: { type: 'string', maxLength: 100 },
+          situacao_convenio_declarada: { type: 'string', maxLength: 50 },
+        },
+        minProperties: 1,
       },
       Token: {
         type: 'object',
@@ -64,7 +154,7 @@ export const openApiSpec = {
         name: 'id',
         in: 'path',
         required: true,
-        description: 'ID numérico do usuário.',
+        description: 'ID numérico do registro.',
         schema: { type: 'integer', minimum: 1 },
       },
     },
@@ -183,6 +273,161 @@ export const openApiSpec = {
           '400': { description: 'ID inválido.' },
           '401': { description: 'Token ausente, inválido ou expirado.' },
           '404': { description: 'Usuário não encontrado.' },
+        },
+      },
+    },
+    '/api/cursos': {
+      get: {
+        tags: ['Cursos'],
+        summary: 'Listar cursos',
+        security: [{ bearerAuth: [] }],
+        responses: {
+          '200': { description: 'Lista de cursos.', content: { 'application/json': { schema: { type: 'array', items: { $ref: '#/components/schemas/Curso' } } } } },
+          '401': { description: 'Token ausente ou inválido.' },
+          '403': { description: 'Perfil sem permissão.' },
+        },
+      },
+      post: {
+        tags: ['Cursos'],
+        summary: 'Cadastrar curso',
+        security: [{ bearerAuth: [] }],
+        requestBody: { required: true, content: { 'application/json': { schema: { $ref: '#/components/schemas/CriarCurso' } } } },
+        responses: {
+          '201': { description: 'Curso cadastrado.', content: { 'application/json': { schema: { $ref: '#/components/schemas/Curso' } } } },
+          '400': { description: 'Dados inválidos ou conflitantes.' },
+          '401': { description: 'Token ausente ou inválido.' },
+          '403': { description: 'Perfil sem permissão.' },
+        },
+      },
+    },
+    '/api/cursos/{id}': {
+      parameters: [{ $ref: '#/components/parameters/id' }],
+      get: {
+        tags: ['Cursos'], summary: 'Buscar curso por ID', security: [{ bearerAuth: [] }],
+        responses: {
+          '200': { description: 'Curso encontrado.', content: { 'application/json': { schema: { $ref: '#/components/schemas/Curso' } } } },
+          '400': { description: 'ID inválido.' }, '401': { description: 'Token ausente ou inválido.' },
+          '403': { description: 'Perfil sem permissão.' }, '404': { description: 'Curso não encontrado.' },
+        },
+      },
+      put: {
+        tags: ['Cursos'], summary: 'Atualizar curso', security: [{ bearerAuth: [] }],
+        requestBody: { required: true, content: { 'application/json': { schema: { $ref: '#/components/schemas/AtualizarCurso' } } } },
+        responses: {
+          '200': { description: 'Curso atualizado.' }, '400': { description: 'ID ou dados inválidos.' },
+          '401': { description: 'Token ausente ou inválido.' }, '403': { description: 'Perfil sem permissão.' },
+          '404': { description: 'Curso não encontrado.' },
+        },
+      },
+      delete: {
+        tags: ['Cursos'], summary: 'Excluir curso', security: [{ bearerAuth: [] }],
+        responses: {
+          '204': { description: 'Curso excluído.' }, '400': { description: 'ID inválido ou curso vinculado a alunos.' },
+          '401': { description: 'Token ausente ou inválido.' }, '403': { description: 'Perfil sem permissão.' },
+          '404': { description: 'Curso não encontrado.' },
+        },
+      },
+    },
+    '/api/alunos': {
+      get: {
+        tags: ['Alunos'],
+        summary: 'Listar alunos',
+        security: [{ bearerAuth: [] }],
+        parameters: [
+          { name: 'curso_id', in: 'query', schema: { type: 'integer', minimum: 1 } },
+          { name: 'situacao_matricula', in: 'query', schema: { type: 'string', enum: ['Regular', 'Irregular'] } },
+        ],
+        responses: {
+          '200': { description: 'Lista de alunos com usuário e curso associados.', content: { 'application/json': { schema: { type: 'array', items: { $ref: '#/components/schemas/Aluno' } } } } },
+          '400': { description: 'Filtros inválidos.' }, '401': { description: 'Token ausente ou inválido.' },
+          '403': { description: 'Perfil sem permissão.' },
+        },
+      },
+      post: {
+        tags: ['Alunos'], summary: 'Cadastrar aluno', security: [{ bearerAuth: [] }],
+        requestBody: { required: true, content: { 'application/json': { schema: { $ref: '#/components/schemas/CriarAluno' } } } },
+        responses: {
+          '201': { description: 'Aluno cadastrado.' }, '400': { description: 'Dados inválidos ou conflitantes.' },
+          '401': { description: 'Token ausente ou inválido.' }, '403': { description: 'Perfil sem permissão.' },
+        },
+      },
+    },
+    '/api/alunos/{id}': {
+      parameters: [{ $ref: '#/components/parameters/id' }],
+      get: {
+        tags: ['Alunos'], summary: 'Buscar aluno com usuário e curso', security: [{ bearerAuth: [] }],
+        responses: {
+          '200': { description: 'Aluno encontrado com relacionamentos.' }, '400': { description: 'ID inválido.' },
+          '401': { description: 'Token ausente ou inválido.' }, '403': { description: 'Perfil sem permissão.' },
+          '404': { description: 'Aluno não encontrado.' },
+        },
+      },
+      put: {
+        tags: ['Alunos'], summary: 'Atualizar dados acadêmicos do aluno', security: [{ bearerAuth: [] }],
+        requestBody: { required: true, content: { 'application/json': { schema: {
+          type: 'object', properties: {
+            matricula: { type: 'string', maxLength: 50 },
+            curso_id: { type: 'integer', minimum: 1 },
+            situacao_matricula: { type: 'string', enum: ['Regular', 'Irregular'] },
+          }, minProperties: 1,
+        } } } },
+        responses: {
+          '200': { description: 'Aluno atualizado.' }, '400': { description: 'ID ou dados inválidos.' },
+          '401': { description: 'Token ausente ou inválido.' }, '403': { description: 'Perfil sem permissão.' },
+          '404': { description: 'Aluno não encontrado.' },
+        },
+      },
+      delete: {
+        tags: ['Alunos'], summary: 'Excluir cadastro de aluno', security: [{ bearerAuth: [] }],
+        responses: {
+          '204': { description: 'Aluno excluído.' }, '400': { description: 'ID inválido.' },
+          '401': { description: 'Token ausente ou inválido.' }, '403': { description: 'Perfil sem permissão.' },
+          '404': { description: 'Aluno não encontrado.' },
+        },
+      },
+    },
+    '/api/concedentes': {
+      get: {
+        tags: ['Concedentes'], summary: 'Listar concedentes', security: [{ bearerAuth: [] }],
+        responses: {
+          '200': { description: 'Lista de concedentes.', content: { 'application/json': { schema: { type: 'array', items: { $ref: '#/components/schemas/Concedente' } } } } },
+          '401': { description: 'Token ausente ou inválido.' }, '403': { description: 'Perfil sem permissão.' },
+        },
+      },
+      post: {
+        tags: ['Concedentes'], summary: 'Cadastrar concedente', security: [{ bearerAuth: [] }],
+        requestBody: { required: true, content: { 'application/json': { schema: { $ref: '#/components/schemas/CriarConcedente' } } } },
+        responses: {
+          '201': { description: 'Concedente cadastrada.' }, '400': { description: 'Dados inválidos ou identificador duplicado.' },
+          '401': { description: 'Token ausente ou inválido.' }, '403': { description: 'Perfil sem permissão.' },
+        },
+      },
+    },
+    '/api/concedentes/{id}': {
+      parameters: [{ $ref: '#/components/parameters/id' }],
+      get: {
+        tags: ['Concedentes'], summary: 'Buscar concedente por ID', security: [{ bearerAuth: [] }],
+        responses: {
+          '200': { description: 'Concedente encontrada.' }, '400': { description: 'ID inválido.' },
+          '401': { description: 'Token ausente ou inválido.' }, '403': { description: 'Perfil sem permissão.' },
+          '404': { description: 'Concedente não encontrada.' },
+        },
+      },
+      put: {
+        tags: ['Concedentes'], summary: 'Atualizar concedente', security: [{ bearerAuth: [] }],
+        requestBody: { required: true, content: { 'application/json': { schema: { $ref: '#/components/schemas/AtualizarConcedente' } } } },
+        responses: {
+          '200': { description: 'Concedente atualizada.' }, '400': { description: 'ID ou dados inválidos.' },
+          '401': { description: 'Token ausente ou inválido.' }, '403': { description: 'Perfil sem permissão.' },
+          '404': { description: 'Concedente não encontrada.' },
+        },
+      },
+      delete: {
+        tags: ['Concedentes'], summary: 'Excluir concedente', security: [{ bearerAuth: [] }],
+        responses: {
+          '204': { description: 'Concedente excluída.' }, '400': { description: 'ID inválido.' },
+          '401': { description: 'Token ausente ou inválido.' }, '403': { description: 'Perfil sem permissão.' },
+          '404': { description: 'Concedente não encontrada.' },
         },
       },
     },

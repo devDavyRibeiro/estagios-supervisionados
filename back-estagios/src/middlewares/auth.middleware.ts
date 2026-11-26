@@ -38,3 +38,28 @@ export const autenticarJWT: RequestHandler = (req, res, next) => {
     res.status(401).json({ erro: 'Token inválido ou expirado.' })
   }
 }
+
+const perfisCadastroPermitidos = new Set([
+  'ADM',
+  'ADMIN',
+  'ADMINISTRADOR',
+  'SEC',
+  'SECRETARIA',
+])
+
+export const autorizarPerfis: (...perfis: string[]) => RequestHandler = (...perfis) => {
+  const permitidos = new Set(perfis.map((perfil) => perfil.toUpperCase()))
+  return (_req, res, next) => {
+    const usuario = res.locals.usuarioAutenticado as { perfil?: string } | undefined
+    const perfil = usuario?.perfil?.trim().toUpperCase()
+    const perfilCadastro = perfil === 'ADMIN' || perfil === 'ADMINISTRADOR' ? 'ADM'
+      : perfil === 'SECRETARIA' ? 'SEC' : perfil
+
+    if (!perfil || !perfisCadastroPermitidos.has(perfil) || !permitidos.has(perfilCadastro ?? '')) {
+      res.status(403).json({ erro: 'Seu perfil não tem permissão para acessar este recurso.' })
+      return
+    }
+
+    next()
+  }
+}
