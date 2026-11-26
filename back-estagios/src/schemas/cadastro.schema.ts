@@ -8,7 +8,11 @@ export const cursoCreateSchema = z.object({
   permite_equiparacao: z.boolean().default(false),
 }).strict()
 
-export const cursoUpdateSchema = cursoCreateSchema.partial().strict()
+export const cursoUpdateSchema = z.object({
+  nome: nome.optional(),
+  carga_horaria_estagio: z.number().int().positive().optional(),
+  permite_equiparacao: z.boolean().optional(),
+}).strict()
   .refine((value) => Object.keys(value).length > 0, 'Informe ao menos um campo para atualizar.')
 
 export const alunoCreateSchema = z.object({
@@ -46,5 +50,6 @@ export type CursoCreate = z.infer<typeof cursoCreateSchema>
 export type CursoUpdate = z.infer<typeof cursoUpdateSchema>
 export type AlunoCreate = z.infer<typeof alunoCreateSchema>
 export type AlunoUpdate = z.infer<typeof alunoUpdateSchema>
+export type AlunoFilter = z.infer<typeof alunoFilterSchema>
 export type ConcedenteCreate = z.infer<typeof concedenteCreateSchema>
 export type ConcedenteUpdate = z.infer<typeof concedenteUpdateSchema>

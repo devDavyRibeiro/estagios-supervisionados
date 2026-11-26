@@ -7,13 +7,17 @@ import {
   listarConcedentes,
 } from '../controllers/concedente.controller.js'
 import { autenticarJWT, autorizarPerfis } from '../middlewares/auth.middleware.js'
+import {
+  validarAtualizacaoConcedente,
+  validarCriacaoConcedente,
+} from '../middlewares/concedente.middleware.js'
 
 export const concedenteRouter = Router()
 concedenteRouter.use(autenticarJWT, autorizarPerfis('ADM', 'SEC'))
 concedenteRouter.route('/')
   .get(listarConcedentes)
-  .post(criarConcedente)
+  .post(validarCriacaoConcedente, criarConcedente)
 concedenteRouter.route('/:id')
   .get(buscarConcedente)
-  .put(atualizarConcedente)
+  .put(validarAtualizacaoConcedente, atualizarConcedente)
   .delete(excluirConcedente)

@@ -4,11 +4,6 @@ const emailSchema = z.string().trim().email().max(150)
 const senhaSchema = z.string().min(1)
 const perfilSchema = z.string().trim().min(1).max(50)
 
-const dadosAcademicos = {
-  matricula: z.string().trim().min(1).max(50).optional(),
-  curso_id: z.number().int().positive().optional(),
-  situacao_matricula: z.enum(['Regular', 'Irregular']).optional(),
-}
 
 export const usuarioCreateSchema = z.object({
   nome: z.string().trim().min(1).max(150),
@@ -16,38 +11,6 @@ export const usuarioCreateSchema = z.object({
   senha_hash: senhaSchema,
   perfil: perfilSchema,
   ativo: z.boolean(),
-  ...dadosAcademicos,
-}).strict().superRefine((dados, context) => {
-  const perfil = dados.perfil.toUpperCase()
-  const ehAluno = perfil === 'ALU' || perfil === 'ALUNO'
-  const camposAcademicos: (keyof typeof dadosAcademicos)[] = [
-    'matricula',
-    'curso_id',
-    'situacao_matricula',
-  ]
-
-  if (ehAluno) {
-    for (const campo of camposAcademicos) {
-      if (dados[campo] === undefined) {
-        context.addIssue({
-          code: 'custom',
-          path: [campo],
-          message: `O campo ${campo} é obrigatório para perfil de aluno.`,
-        })
-      }
-    }
-    return
-  }
-
-  for (const campo of camposAcademicos) {
-    if (dados[campo] !== undefined) {
-      context.addIssue({
-        code: 'custom',
-        path: [campo],
-        message: 'Dados acadêmicos só podem ser informados para perfil de aluno.',
-      })
-    }
-  }
 })
 
 export const usuarioLoginSchema = z.object({

@@ -1,15 +1,10 @@
 import type { Request, Response } from 'express'
-import { z } from 'zod'
 import { responderErro } from '../utils/http-error.js'
 
 export function validarId(value: unknown): number | null {
   if (typeof value !== 'string' || !/^[1-9]\d*$/.test(value)) return null
   const id = Number(value)
   return Number.isSafeInteger(id) ? id : null
-}
-
-export function responderValidacao(res: Response, error: z.ZodError): void {
-  res.status(400).json({ erro: 'Dados inválidos.', detalhes: error.flatten() })
 }
 
 export async function buscarPorId(
@@ -40,7 +35,6 @@ export async function atualizarRegistro<T extends object>(
   req: Request,
   res: Response,
   entidade: string,
-  schema: z.ZodType<T>,
   salvar: (id: number, dados: T) => Promise<unknown>,
 ): Promise<void> {
   const id = validarId(req.params.id)
@@ -49,14 +43,8 @@ export async function atualizarRegistro<T extends object>(
     return
   }
 
-  const validacao = schema.safeParse(req.body)
-  if (!validacao.success) {
-    responderValidacao(res, validacao.error)
-    return
-  }
-
   try {
-    const registro = await salvar(id, validacao.data)
+    const registro = await salvar(id, req.body as T)
     if (!registro) {
       res.status(404).json({ erro: `Registro de ${entidade.toLowerCase()} não encontrado.` })
       return

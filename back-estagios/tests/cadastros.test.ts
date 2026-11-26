@@ -82,7 +82,7 @@ describe('cadastro de cursos', () => {
     mocks.cursoCriar.mockResolvedValue({ id: 3, ...body })
     const res = responseMock()
 
-    await criarCurso(requestMock({ nome: body.nome, carga_horaria_estagio: body.carga_horaria_estagio }), res)
+    await criarCurso(requestMock(body), res)
 
     expect(mocks.cursoCriar).toHaveBeenCalledWith(body)
     expect(res.status).toHaveBeenCalledWith(201)
@@ -103,19 +103,6 @@ describe('cadastro e atualização de alunos', () => {
       expect(res.status).toHaveBeenCalledWith(201)
     },
   )
-
-  it('rejeita situação de matrícula fora da lista permitida', async () => {
-    const res = responseMock()
-    await criarAluno(requestMock({
-      usuario_id: 7,
-      matricula: '20260001',
-      curso_id: 2,
-      situacao_matricula: 'Pendente',
-    }), res)
-
-    expect(res.status).toHaveBeenCalledWith(400)
-    expect(mocks.alunoCriar).not.toHaveBeenCalled()
-  })
 
   it('permite atualizar somente a situação acadêmica ou o curso', async () => {
     mocks.alunoAtualizar.mockResolvedValue({ id: 4, situacao_matricula: 'Irregular' })

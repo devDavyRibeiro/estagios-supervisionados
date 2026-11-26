@@ -1,15 +1,11 @@
 import type { Request, Response } from 'express'
-import {
-  concedenteCreateSchema,
-  concedenteUpdateSchema,
-} from '../schemas/cadastro.schema.js'
+import type { ConcedenteCreate } from '../schemas/cadastro.schema.js'
 import { concedenteService } from '../services/cadastro.service.js'
 import { responderErro } from '../utils/http-error.js'
 import {
   atualizarRegistro,
   buscarPorId,
   excluirRegistro,
-  responderValidacao,
 } from './cadastro.helpers.js'
 
 export async function listarConcedentes(_req: Request, res: Response): Promise<void> {
@@ -25,21 +21,15 @@ export async function buscarConcedente(req: Request, res: Response): Promise<voi
 }
 
 export async function criarConcedente(req: Request, res: Response): Promise<void> {
-  const validacao = concedenteCreateSchema.safeParse(req.body)
-  if (!validacao.success) {
-    responderValidacao(res, validacao.error)
-    return
-  }
-
   try {
-    res.status(201).json(await concedenteService.criar(validacao.data))
+    res.status(201).json(await concedenteService.criar(req.body as ConcedenteCreate))
   } catch (error) {
     responderErro(res, error, 'Não foi possível criar concedente.')
   }
 }
 
 export async function atualizarConcedente(req: Request, res: Response): Promise<void> {
-  await atualizarRegistro(req, res, 'Concedente', concedenteUpdateSchema, concedenteService.atualizar)
+  await atualizarRegistro(req, res, 'Concedente', concedenteService.atualizar)
 }
 
 export async function excluirConcedente(req: Request, res: Response): Promise<void> {

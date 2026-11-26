@@ -1,15 +1,12 @@
 import type { Request, Response } from 'express'
 import { compare, hash } from 'bcryptjs'
 import jwt from 'jsonwebtoken'
-import { AlunoModel } from '../models/Aluno.js'
 import { UserModel } from '../models/User.js'
-import { dadosAlunoUsuarioSchema } from '../schemas/cadastro.schema.js'
-import {
-  usuarioCreateSchema,
-  usuarioIdSchema,
-  usuarioLoginSchema,
-  usuarioPasswordUpdateSchema,
-  usuarioUpdateSchema,
+import type {
+  UsuarioCreate,
+  UsuarioLogin,
+  UsuarioPasswordUpdate,
+  UsuarioUpdate,
 } from '../schemas/usuario.schema.js'
 import { UserClass } from '../classes/user.class.js'
 import {
@@ -19,13 +16,8 @@ import {
 } from '../interfaces/usuario.interface.js'
 import { responderErro } from '../utils/http-error.js'
 
-function responderValidacao(res: Response, detalhes: unknown): void {
-  res.status(400).json({ erro: 'Dados inválidos.', detalhes })
-}
-
 function lerId(value: unknown): number | null {
-  const resultado = usuarioIdSchema.safeParse(value)
-  return resultado.success ? resultado.data : null
+  return UserClass.isValidId(typeof value === 'string' ? value : null)
 }
 
 function obterHashRounds(): number {
@@ -37,31 +29,13 @@ function obterHashRounds(): number {
 }
 
 export async function criarUsuario(req: Request, res: Response): Promise<void> {
-  const validacao = usuarioCreateSchema.safeParse(req.body)
-  if (!validacao.success) {
-    responderValidacao(res, validacao.error.flatten())
-    return
-  }
-
   const {
     nome,
     email,
     senha_hash,
     perfil,
-    ativo,
-    matricula,
-    curso_id,
-    situacao_matricula,
-  } = validacao.data
-  const ehAluno = ['ALU', 'ALUNO'].includes(perfil.toUpperCase())
-  const dadosAluno = ehAluno
-    ? dadosAlunoUsuarioSchema.safeParse({ matricula, curso_id, situacao_matricula })
-    : null
-
-  if (dadosAluno && !dadosAluno.success) {
-    responderValidacao(res, dadosAluno.error.flatten())
-    return
-  }
+    ativo
+  } = req.body as UsuarioCreate
 
   try {
     if (await UserClass.isExistEmail(email)) {
@@ -78,21 +52,7 @@ export async function criarUsuario(req: Request, res: Response): Promise<void> {
     }
 
     let usuarioNovo: UserModel
-    if (dadosAluno?.success) {
-      const database = UserModel.sequelize
-      if (!database) throw new Error('O banco de dados não está configurado.')
-
-      usuarioNovo = await database.transaction(async (transaction) => {
-        const novoUsuario = await UserModel.create(dadosUsuario, { transaction })
-        await AlunoModel.create({
-          ...dadosAluno.data,
-          usuario_id: novoUsuario.id,
-        }, { transaction })
-        return novoUsuario
-      })
-    } else {
-      usuarioNovo = await UserModel.create(dadosUsuario)
-    }
+    usuarioNovo = await UserModel.create(dadosUsuario)
 
     res.status(201).json(toUsuarioResponse(usuarioNovo.get({ plain: true }) as IUser))
   } catch (error) {
@@ -101,12 +61,6 @@ export async function criarUsuario(req: Request, res: Response): Promise<void> {
 }
 
 export async function loginUsuario(req: Request, res: Response): Promise<void> {
-  const validacao = usuarioLoginSchema.safeParse(req.body)
-  if (!validacao.success) {
-    responderValidacao(res, validacao.error.flatten())
-    return
-  }
-
   const jwtSecret = process.env.JWT_SECRET
   if (!jwtSecret) {
     console.error('A variável JWT_SECRET não está configurada.')
@@ -115,7 +69,7 @@ export async function loginUsuario(req: Request, res: Response): Promise<void> {
   }
 
   try {
-    const { email, senha_hash } = validacao.data
+    const { email, senha_hash } = req.body as UsuarioLogin
     const usuario = await UserModel.findOne({ where: { email } })
 
     if (!usuario || !usuario.ativo || !(await compare(senha_hash, usuario.senha_hash))) {
@@ -181,14 +135,10 @@ export async function atualizarUsuario(req: Request, res: Response): Promise<voi
     return
   }
 
-  const validacao = usuarioUpdateSchema.safeParse(req.body)
-  if (!validacao.success) {
-    responderValidacao(res, validacao.error.flatten())
-    return
-  }
+  const dados = req.body as UsuarioUpdate
 
   try {
-    if (validacao.data.email && await UserClass.isExistEmail(validacao.data.email, id)) {
+    if (dados.email && await UserClass.isExistEmail(dados.email, id)) {
       res.status(400).json({ erro: 'Email já existente.' })
       return
     }
@@ -199,7 +149,7 @@ export async function atualizarUsuario(req: Request, res: Response): Promise<voi
       return
     }
 
-    await usuario.update(validacao.data)
+    await usuario.update(dados)
     res.status(200).json({ mensagem: 'Usuário atualizado com sucesso.' })
   } catch (error) {
     responderErro(res, error, 'Não foi possível atualizar o usuário.')
@@ -234,12 +184,6 @@ export async function atualizarSenha(req: Request, res: Response): Promise<void>
     return
   }
 
-  const validacao = usuarioPasswordUpdateSchema.safeParse(req.body)
-  if (!validacao.success) {
-    responderValidacao(res, validacao.error.flatten())
-    return
-  }
-
   try {
     const usuario = await UserModel.findByPk(id)
     if (!usuario) {
@@ -247,7 +191,8 @@ export async function atualizarSenha(req: Request, res: Response): Promise<void>
       return
     }
 
-    const senhaHash = await hash(validacao.data.senha_hash, obterHashRounds())
+    const { senha_hash } = req.body as UsuarioPasswordUpdate
+    const senhaHash = await hash(senha_hash, obterHashRounds())
     await usuario.update({ senha_hash: senhaHash })
     res.status(200).json({ mensagem: 'Senha atualizada com sucesso.' })
   } catch (error) {

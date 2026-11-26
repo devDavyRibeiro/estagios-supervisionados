@@ -177,19 +177,6 @@ describe('toUsuarioResponse', () => {
 })
 
 describe('schemas de usuário', () => {
-  it('exige dados acadêmicos válidos ao cadastrar perfil de aluno', () => {
-    const aluno = {
-      ...entradaCadastro,
-      perfil: 'ALU',
-      matricula: '20260001',
-      curso_id: 2,
-      situacao_matricula: 'Regular',
-    }
-
-    expect(usuarioCreateSchema.safeParse(aluno).success).toBe(true)
-    expect(usuarioCreateSchema.safeParse({ ...aluno, situacao_matricula: 'Pendente' }).success).toBe(false)
-    expect(usuarioCreateSchema.safeParse({ ...aluno, curso_id: undefined }).success).toBe(false)
-  })
 
   it('valida email e impede atualizações vazias ou campos desconhecidos', () => {
     expect(usuarioLoginSchema.safeParse({ email: 'inválido', senha_hash: 'senha' }).success).toBe(false)
@@ -231,50 +218,6 @@ describe('criarUsuario', () => {
     expect(mocks.create).not.toHaveBeenCalled()
   })
 
-  it('cria aluno junto com a conta na mesma transação', async () => {
-    const novo = usuario({ perfil: 'aluno' })
-    const transacao = { id: 'transacao' }
-    const dadosAcademicos = {
-      matricula: '20260001',
-      curso_id: 2,
-      situacao_matricula: 'Regular',
-    }
-    mocks.findOne.mockResolvedValue(null)
-    mocks.create.mockResolvedValue(novo)
-    mocks.transaction.mockImplementation(async (executar) => executar(transacao))
-    const res = responseMock()
-
-    await criarUsuario(requestMock({ body: {
-      ...entradaCadastro,
-      perfil: 'aluno',
-      ...dadosAcademicos,
-    } }), res)
-
-    expect(mocks.transaction).toHaveBeenCalledOnce()
-    expect(mocks.create).toHaveBeenCalledWith({
-      nome: entradaCadastro.nome,
-      email: entradaCadastro.email,
-      senha_hash: 'hash-gerado',
-      perfil: 'aluno',
-      ativo: true,
-    }, { transaction: transacao })
-    expect(mocks.alunoCreate).toHaveBeenCalledWith({
-      ...dadosAcademicos,
-      usuario_id: novo.id,
-    }, { transaction: transacao })
-    expect(res.status).toHaveBeenCalledWith(201)
-  })
-
-  it('não cadastra usuário com perfil aluno sem dados acadêmicos válidos', async () => {
-    const res = responseMock()
-
-    await criarUsuario(requestMock({ body: { ...entradaCadastro, perfil: 'ALU' } }), res)
-
-    expect(res.status).toHaveBeenCalledWith(400)
-    expect(mocks.findOne).not.toHaveBeenCalled()
-    expect(mocks.create).not.toHaveBeenCalled()
-  })
-
   it.each(['consulta de email', 'hash da senha', 'criação no banco'])(
     'responde 500 quando falha %s', async (origem) => {
       const erro = new Error('erro controlado')
@@ -300,19 +243,6 @@ describe('criarUsuario', () => {
 })
 
 describe('loginUsuario', () => {
-  it.each([
-    [{ email: '', senha_hash: 'senha' }],
-    [{ email: 'ana@example.test', senha_hash: '' }],
-    [{ email: 3, senha_hash: 'senha' }],
-    [{ email: 'ana@example.test', senha_hash: 9 }],
-    [{}],
-  ])('valida campos obrigatórios: %j', async (body) => {
-    const res = responseMock()
-    await loginUsuario(requestMock({ body }), res)
-    expect(res.status).toHaveBeenCalledWith(400)
-    expect(mocks.findOne).not.toHaveBeenCalled()
-  })
-
   it('retorna 500 se JWT_SECRET não estiver configurado', async () => {
     vi.stubEnv('JWT_SECRET', '')
     const log = vi.spyOn(console, 'error').mockImplementation(() => undefined)
@@ -350,7 +280,7 @@ describe('loginUsuario', () => {
   it('gera JWT e resposta sem hash para credenciais válidas', async () => {
     mocks.findOne.mockResolvedValue(usuario())
     const res = responseMock()
-    await loginUsuario(requestMock({ body: { email: ' ana@example.test ', senha_hash: 'senha' } }), res)
+    await loginUsuario(requestMock({ body: { email: 'ana@example.test', senha_hash: 'senha' } }), res)
     expect(mocks.findOne).toHaveBeenCalledWith({ where: { email: 'ana@example.test' } })
     expect(mocks.sign).toHaveBeenCalledWith({ perfil: 'admin' }, 'segredo-dummy-de-testes', {
       algorithm: 'HS256', subject: '7', expiresIn: '1d',
@@ -446,13 +376,6 @@ describe('atualizarUsuario', () => {
     const res = responseMock()
     await atualizarUsuario(requestMock({ id: '7', body: { nome: 'Novo nome' } }), res)
     expect(res.status).toHaveBeenCalledWith(404)
-  })
-
-  it('retorna 400 para objeto de atualização vazio', async () => {
-    mocks.findByPk.mockResolvedValue(usuario())
-    const res = responseMock()
-    await atualizarUsuario(requestMock({ id: '7', body: {} }), res)
-    expect(res.status).toHaveBeenCalledWith(400)
   })
 
   it('atualiza os campos permitidos', async () => {
