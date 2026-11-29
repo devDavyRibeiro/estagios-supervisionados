@@ -7,6 +7,7 @@ import { vi } from 'vitest'
 import { ApiService } from '../core/api.service'
 import { authInterceptor } from '../core/auth.interceptor'
 import { CrudPageComponent } from './crud-page.component'
+import { PerfilAlunoComponent } from './perfil-aluno.component'
 import { SolicitacoesComponent } from './solicitacoes.component'
 
 describe('workflow rules', () => {
@@ -199,6 +200,65 @@ describe('workflow rules', () => {
       concedente_id: 12,
       responsavel_seguro: 'Concedente',
     })
+    fixture.destroy()
+  })
+
+  it('creates an equivalence draft without asking for a concedente', async () => {
+    const api = criarApiMock()
+    await TestBed.configureTestingModule({
+      imports: [SolicitacoesComponent],
+      providers: [
+        provideRouter([]),
+        { provide: ApiService, useValue: api },
+      ],
+    }).compileComponents()
+
+    const fixture = TestBed.createComponent(SolicitacoesComponent)
+    fixture.detectChanges()
+    const component = fixture.componentInstance
+    component.definirModalidade('Equivalência Profissional')
+    component.formularioEquivalencia.patchValue({
+      descricao_atividade: 'Desenvolvimento de sistemas.',
+      carga_horaria_solicitada: 120,
+    })
+    component.criar()
+
+    expect(api.post).toHaveBeenCalledWith('/solicitacoes/equivalencia-equiparacao', {
+      modalidade: 'Equivalência Profissional',
+      descricao_atividade: 'Desenvolvimento de sistemas.',
+      carga_horaria_solicitada: 120,
+    })
+    fixture.destroy()
+  })
+
+  it('lets an aluno edit a concedente from the profile page', async () => {
+    const concedente = {
+      id: 12,
+      razao_social: 'Empresa do aluno',
+      identificador: '00.000.000/0001-12',
+      contato: 'contato@example.com',
+      situacao_convenio_declarada: 'Ativo',
+    }
+    const api = criarApiMock({ '/concedentes/minhas': [concedente] })
+    await TestBed.configureTestingModule({
+      imports: [PerfilAlunoComponent],
+      providers: [
+        provideRouter([]),
+        { provide: ApiService, useValue: api },
+      ],
+    }).compileComponents()
+
+    const fixture = TestBed.createComponent(PerfilAlunoComponent)
+    fixture.detectChanges()
+    const component = fixture.componentInstance
+    component.editar(concedente)
+    component.formulario.patchValue({ contato: 'novo-contato@example.com' })
+    component.salvar()
+
+    expect(api.get).toHaveBeenCalledWith('/concedentes/minhas')
+    expect(api.put).toHaveBeenCalledWith('/concedentes/12', expect.objectContaining({
+      contato: 'novo-contato@example.com',
+    }))
     fixture.destroy()
   })
 

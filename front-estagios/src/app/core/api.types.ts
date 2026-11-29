@@ -28,14 +28,17 @@ export interface Concedente {
   identificador: string
   contato: string
   situacao_convenio_declarada: string
+  criado_por?: number | null
 }
 
 export interface Solicitacao {
   id: number
   modalidade: string
   status: string
-  concedente_id: number
-  responsavel_seguro: string
+  concedente_id: number | null
+  responsavel_seguro: string | null
+  descricao_atividade: string | null
+  carga_horaria_solicitada: number | null
   criada_em: string
   enviada_em: string | null
   documentos?: DocumentoSolicitacao[]

@@ -66,8 +66,13 @@ export const alunoService = {
 
 export const concedenteService = {
   listar: () => ConcedenteModel.findAll({ order: [['id', 'ASC']] }),
+  listarMinhas: (usuarioId: number) => ConcedenteModel.findAll({
+    where: { criado_por: usuarioId },
+    order: [['id', 'ASC']],
+  }),
   buscar: (id: number) => ConcedenteModel.findByPk(id),
-  criar: (dados: ConcedenteCreate) => ConcedenteModel.create(dados),
+  criar: (dados: ConcedenteCreate, usuarioId: number) =>
+    ConcedenteModel.create({ ...dados, criado_por: usuarioId }),
   atualizar: async (id: number, dados: ConcedenteUpdate) => {
     const concedente = await ConcedenteModel.findByPk(id)
     if (!concedente) return null

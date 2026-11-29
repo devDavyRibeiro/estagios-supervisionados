@@ -3,13 +3,16 @@ import 'reflect-metadata'
 import {
   AllowNull,
   AutoIncrement,
+  BelongsTo,
   Column,
   DataType,
+  ForeignKey,
   Model,
   PrimaryKey,
   Table,
   Unique,
 } from 'sequelize-typescript'
+import { UserModel } from './User.js'
 
 @Table({ tableName: 'concedentes', timestamps: false })
 export class ConcedenteModel extends Model {
@@ -17,6 +20,14 @@ export class ConcedenteModel extends Model {
   @AutoIncrement
   @Column(DataType.INTEGER)
   declare id: number
+
+  @AllowNull(true)
+  @ForeignKey(() => UserModel)
+  @Column(DataType.INTEGER)
+  declare criado_por: number | null
+
+  @BelongsTo(() => UserModel, 'criado_por')
+  declare criador?: UserModel | null
 
   @AllowNull(false)
   @Column(DataType.STRING(150))

@@ -107,6 +107,7 @@ export const openApiSpec = {
         type: 'object',
         properties: {
           id: { type: 'integer', example: 1 },
+          criado_por: { type: 'integer', nullable: true },
           razao_social: { type: 'string', maxLength: 150, example: 'Empresa Exemplo Ltda.' },
           identificador: { type: 'string', maxLength: 50, example: '00.000.000/0001-00' },
           contato: { type: 'string', maxLength: 100, example: 'contato@example.test' },
@@ -401,6 +402,17 @@ export const openApiSpec = {
         },
       },
     },
+    '/api/concedentes/minhas': {
+      get: {
+        tags: ['Concedentes'],
+        summary: 'Listar concedentes criadas pelo aluno autenticado',
+        security: [{ bearerAuth: [] }],
+        responses: {
+          '200': { description: 'Lista de concedentes de autoria do usuário.' },
+          '401': { description: 'Token ausente ou inválido.' },
+        },
+      },
+    },
     '/api/concedentes/{id}': {
       parameters: [{ $ref: '#/components/parameters/id' }],
       get: {
@@ -412,7 +424,10 @@ export const openApiSpec = {
         },
       },
       put: {
-        tags: ['Concedentes'], summary: 'Atualizar concedente', security: [{ bearerAuth: [] }],
+        tags: ['Concedentes'],
+        summary: 'Atualizar concedente',
+        description: 'Alunos podem atualizar somente concedentes criadas por eles; Secretaria e Administração podem atualizar qualquer registro.',
+        security: [{ bearerAuth: [] }],
         requestBody: { required: true, content: { 'application/json': { schema: { $ref: '#/components/schemas/AtualizarConcedente' } } } },
         responses: {
           '200': { description: 'Concedente atualizada.' }, '400': { description: 'ID ou dados inválidos.' },
@@ -448,37 +463,6 @@ export const openApiSpec = {
                 required: ['concedente_id', 'responsavel_seguro'],
               },
             },
-            '/api/solicitacoes/equivalencia-equiparacao': {
-              post: {
-                tags: ['Solicitações'],
-                summary: 'Criar rascunho de equivalência profissional ou equiparação acadêmica',
-                description: 'Valida matrícula regular; para equiparação acadêmica, também verifica a permissão do PPC do curso.',
-                security: [{ bearerAuth: [] }],
-                requestBody: {
-                  required: true,
-                  content: {
-                    'application/json': {
-                      schema: {
-                        type: 'object',
-                        properties: {
-                          modalidade: { type: 'string', enum: ['Equivalência Profissional', 'Equiparação Acadêmica'] },
-                          descricao_atividade: { type: 'string', minLength: 1, maxLength: 5000 },
-                          carga_horaria_solicitada: { type: 'integer', minimum: 1 },
-                        },
-                        required: ['modalidade', 'descricao_atividade', 'carga_horaria_solicitada'],
-                      },
-                    },
-                  },
-                },
-                responses: {
-                  '201': { description: 'Solicitação criada no estado Rascunho.' },
-                  '400': { description: 'Dados inválidos.' },
-                  '401': { description: 'Token ausente ou inválido.' },
-                  '403': { description: 'Perfil sem permissão ou usuário sem cadastro de aluno.' },
-                  '422': { description: 'Matrícula irregular ou PPC sem permissão para equiparação acadêmica.' },
-                },
-              },
-            },
           },
         },
         responses: {
@@ -487,6 +471,37 @@ export const openApiSpec = {
           '401': { description: 'Token ausente ou inválido.' },
           '403': { description: 'Perfil sem permissão ou usuário sem cadastro de aluno.' },
           '422': { description: 'Matrícula irregular.' },
+        },
+      },
+    },
+    '/api/solicitacoes/equivalencia-equiparacao': {
+      post: {
+        tags: ['Solicitações'],
+        summary: 'Criar rascunho de equivalência profissional ou equiparação acadêmica',
+        description: 'Valida matrícula regular; para equiparação acadêmica, também verifica a permissão do PPC do curso.',
+        security: [{ bearerAuth: [] }],
+        requestBody: {
+          required: true,
+          content: {
+            'application/json': {
+              schema: {
+                type: 'object',
+                properties: {
+                  modalidade: { type: 'string', enum: ['Equivalência Profissional', 'Equiparação Acadêmica'] },
+                  descricao_atividade: { type: 'string', minLength: 1, maxLength: 5000 },
+                  carga_horaria_solicitada: { type: 'integer', minimum: 1 },
+                },
+                required: ['modalidade', 'descricao_atividade', 'carga_horaria_solicitada'],
+              },
+            },
+          },
+        },
+        responses: {
+          '201': { description: 'Solicitação criada no estado Rascunho.' },
+          '400': { description: 'Dados inválidos.' },
+          '401': { description: 'Token ausente ou inválido.' },
+          '403': { description: 'Perfil sem permissão ou usuário sem cadastro de aluno.' },
+          '422': { description: 'Matrícula irregular ou PPC sem permissão para equiparação acadêmica.' },
         },
       },
     },

@@ -3,6 +3,7 @@ import { alunoGuard, authGuard, gestorGuard, loginGuard } from './core/auth.guar
 import { CrudPageComponent } from './pages/crud-page.component'
 import { DashboardComponent } from './pages/dashboard.component'
 import { LoginComponent } from './pages/login.component'
+import { PerfilAlunoComponent } from './pages/perfil-aluno.component'
 import { SolicitacoesComponent } from './pages/solicitacoes.component'
 
 export const routes: Routes = [
@@ -12,6 +13,11 @@ export const routes: Routes = [
     path: 'cadastros/:resource',
     component: CrudPageComponent,
     canActivate: [authGuard, gestorGuard],
+  },
+  {
+    path: 'perfil',
+    component: PerfilAlunoComponent,
+    canActivate: [authGuard, alunoGuard],
   },
   {
     path: 'solicitacoes',

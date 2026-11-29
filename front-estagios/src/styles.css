@@ -306,6 +306,19 @@ a {
   grid-column: 1 / -1;
 }
 
+.request-modality,
+.request-fields {
+  grid-column: 1 / -1;
+}
+
+.request-fields > .data-form {
+  grid-template-columns: repeat(2, minmax(0, 1fr));
+}
+
+.request-hint {
+  grid-column: 1 / -1;
+}
+
 .choice-buttons {
   display: flex;
   flex-wrap: wrap;
@@ -319,7 +332,8 @@ a {
 }
 
 .form-field input,
-.form-field select {
+.form-field select,
+.form-field textarea {
   width: 100%;
   min-height: 42px;
   padding: 0 12px;
@@ -333,12 +347,19 @@ a {
   transition: border-color .15s ease, box-shadow .15s ease;
 }
 
+.form-field textarea {
+  min-height: 110px;
+  padding: 10px 12px;
+  resize: vertical;
+}
+
 .form-field input[type='file'] {
   padding: 9px;
 }
 
 .form-field input:focus,
-.form-field select:focus {
+.form-field select:focus,
+.form-field textarea:focus {
   border-color: #cc5260;
   box-shadow: 0 0 0 3px #c3334615;
 }

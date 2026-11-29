@@ -14,6 +14,22 @@ interface CriarResposta {
   id: number
 }
 
+type ModalidadeSolicitacao = 'Estágio Regular' | 'Equivalência Profissional' | 'Equiparação Acadêmica'
+type TipoDocumentoSolicitacao =
+  | 'TCE'
+  | 'PAE'
+  | 'COMPROVANTE_VINCULO'
+  | 'DESCRICAO_TECNICA'
+  | 'RELATORIO_ORIENTADOR'
+  | 'OUTRO'
+
+const tiposComprobatorios = new Set<TipoDocumentoSolicitacao>([
+  'COMPROVANTE_VINCULO',
+  'DESCRICAO_TECNICA',
+  'RELATORIO_ORIENTADOR',
+  'OUTRO',
+])
+
 @Component({
   selector: 'app-solicitacoes',
   standalone: true,
@@ -33,7 +49,8 @@ export class SolicitacoesComponent implements OnInit {
   readonly enviando = signal(false)
   readonly erro = signal('')
   readonly sucesso = signal('')
-  readonly tipoDocumento = signal<'TCE' | 'PAE'>('TCE')
+  readonly modalidadeNova = signal<ModalidadeSolicitacao>('Estágio Regular')
+  readonly tipoDocumento = signal<TipoDocumentoSolicitacao>('TCE')
   readonly arquivoSelecionado = signal<File | null>(null)
   readonly modoConcedente = signal<'nova' | 'existente'>('nova')
   readonly formulario = this.formBuilder.group({
@@ -45,6 +62,10 @@ export class SolicitacoesComponent implements OnInit {
     identificador: ['', [Validators.required, Validators.maxLength(50)]],
     contato: ['', [Validators.required, Validators.maxLength(100)]],
     situacao_convenio_declarada: ['', [Validators.required, Validators.maxLength(50)]],
+  })
+  readonly formularioEquivalencia = this.formBuilder.nonNullable.group({
+    descricao_atividade: ['', [Validators.required, Validators.maxLength(5000)]],
+    carga_horaria_solicitada: [120, [Validators.required, Validators.min(1)]],
   })
 
   ngOnInit(): void {
@@ -63,9 +84,37 @@ export class SolicitacoesComponent implements OnInit {
     if (modo === 'nova') this.formulario.controls.concedente_id.setErrors(null)
   }
 
+  definirModalidade(modalidade: ModalidadeSolicitacao): void {
+    this.modalidadeNova.set(modalidade)
+    this.erro.set('')
+    this.tipoDocumento.set(modalidade === 'Estágio Regular'
+      ? 'TCE'
+      : modalidade === 'Equivalência Profissional' ? 'COMPROVANTE_VINCULO' : 'RELATORIO_ORIENTADOR')
+  }
+
+  alterarModalidade(event: Event): void {
+    const valor = (event.target as HTMLSelectElement).value
+    if (
+      valor === 'Estágio Regular'
+      || valor === 'Equivalência Profissional'
+      || valor === 'Equiparação Acadêmica'
+    ) {
+      this.definirModalidade(valor)
+    }
+  }
+
   criar(): void {
     this.erro.set('')
     this.sucesso.set('')
+    if (this.modalidadeNova() !== 'Estágio Regular') {
+      this.criarEquivalenciaEquiparacao()
+      return
+    }
+
+    this.criarEstagioRegular()
+  }
+
+  private criarEstagioRegular(): void {
     if (this.formulario.invalid) {
       this.formulario.markAllAsTouched()
       return
@@ -104,19 +153,35 @@ export class SolicitacoesComponent implements OnInit {
     this.registrarSolicitacao(dados.concedente_id, false)
   }
 
+  private criarEquivalenciaEquiparacao(): void {
+    if (this.formularioEquivalencia.invalid) {
+      this.formularioEquivalencia.markAllAsTouched()
+      return
+    }
+
+    this.enviando.set(true)
+    this.api.post<CriarResposta>('/solicitacoes/equivalencia-equiparacao', {
+      modalidade: this.modalidadeNova(),
+      ...this.formularioEquivalencia.getRawValue(),
+    }).subscribe({
+      next: (resposta) => this.concluirCriacao(
+        resposta,
+        'Rascunho criado. Anexe os documentos comprobatórios para enviar à Secretaria.',
+      ),
+      error: (error: unknown) => {
+        this.erro.set(mensagemErro(error, 'Não foi possível criar a solicitação.'))
+        this.enviando.set(false)
+      },
+    })
+  }
+
   private registrarSolicitacao(concedenteId: number, concedenteCriada: boolean): void {
     const responsavelSeguro = this.formulario.getRawValue().responsavel_seguro
     const dados = { concedente_id: concedenteId, responsavel_seguro: responsavelSeguro }
     this.enviando.set(true)
     this.api.post<CriarResposta>('/solicitacoes', dados).subscribe({
       next: (resposta) => {
-        this.enviando.set(false)
-        this.mostrarCriacao.set(false)
-        this.formulario.reset({ concedente_id: null, responsavel_seguro: 'Concedente' })
-        this.formularioConcedente.reset()
-        this.modoConcedente.set('nova')
-        this.sucesso.set('Rascunho criado. Agora anexe o TCE e o PAE.')
-        this.carregar(resposta.id)
+        this.concluirCriacao(resposta, 'Rascunho criado. Agora anexe o TCE e o PAE.')
       },
       error: (error: unknown) => {
         this.erro.set(concedenteCriada
@@ -127,15 +192,29 @@ export class SolicitacoesComponent implements OnInit {
     })
   }
 
+  private concluirCriacao(resposta: CriarResposta, mensagem: string): void {
+    this.enviando.set(false)
+    this.mostrarCriacao.set(false)
+    this.formulario.reset({ concedente_id: null, responsavel_seguro: 'Concedente' })
+    this.formularioConcedente.reset()
+    this.formularioEquivalencia.reset({ descricao_atividade: '', carga_horaria_solicitada: 120 })
+    this.modoConcedente.set('nova')
+    this.definirModalidade('Estágio Regular')
+    this.sucesso.set(mensagem)
+    this.carregar(resposta.id)
+  }
+
   selecionar(id: number): void {
     this.erro.set('')
     this.sucesso.set('')
     this.carregarDetalhe(id)
   }
 
-  alterarTipo(event: Event): void {
+  alterarTipo(event: Event, solicitacao: SolicitacaoDetalhe): void {
     const valor = (event.target as HTMLSelectElement).value
-    if (valor === 'TCE' || valor === 'PAE') this.tipoDocumento.set(valor)
+    if (this.tiposDocumentoDisponiveis(solicitacao).includes(valor as TipoDocumentoSolicitacao)) {
+      this.tipoDocumento.set(valor as TipoDocumentoSolicitacao)
+    }
   }
 
   selecionarArquivo(event: Event): void {
@@ -200,10 +279,36 @@ export class SolicitacoesComponent implements OnInit {
 
   possuiDocumentosObrigatorios(solicitacao: SolicitacaoDetalhe): boolean {
     const tipos = new Set(solicitacao.documentos.map((documento) => documento.tipo))
-    return tipos.has('TCE') && tipos.has('PAE')
+    if (solicitacao.modalidade === 'Estágio Regular') return tipos.has('TCE') && tipos.has('PAE')
+    return Array.from(tiposComprobatorios).some((tipo) => tipos.has(tipo))
   }
 
-  nomeConcedente(id: number): string {
+  tiposDocumentoDisponiveis(solicitacao: Solicitacao): readonly TipoDocumentoSolicitacao[] {
+    return solicitacao.modalidade === 'Estágio Regular'
+      ? ['TCE', 'PAE']
+      : ['COMPROVANTE_VINCULO', 'DESCRICAO_TECNICA', 'RELATORIO_ORIENTADOR', 'OUTRO']
+  }
+
+  nomeTipoDocumento(tipo: TipoDocumentoSolicitacao): string {
+    const nomes: Record<TipoDocumentoSolicitacao, string> = {
+      TCE: 'TCE',
+      PAE: 'PAE',
+      COMPROVANTE_VINCULO: 'Comprovante de vínculo/atividade',
+      DESCRICAO_TECNICA: 'Descrição técnica',
+      RELATORIO_ORIENTADOR: 'Relatório do orientador',
+      OUTRO: 'Outro documento comprobatório',
+    }
+    return nomes[tipo]
+  }
+
+  mensagemDocumentosObrigatorios(solicitacao: Solicitacao): string {
+    return solicitacao.modalidade === 'Estágio Regular'
+      ? 'Para enviar, anexe pelo menos um TCE e um PAE.'
+      : 'Para enviar, anexe ao menos um documento comprobatório.'
+  }
+
+  nomeConcedente(id: number | null): string {
+    if (id === null) return 'Não se aplica'
     return this.concedentes().find((concedente) => concedente.id === id)?.razao_social ?? `Concedente #${id}`
   }
 
@@ -247,6 +352,8 @@ export class SolicitacoesComponent implements OnInit {
     this.api.get<SolicitacaoDetalhe>(`/solicitacoes/${id}`).subscribe({
       next: (solicitacao) => {
         this.selecionada.set(solicitacao)
+        const tipos = this.tiposDocumentoDisponiveis(solicitacao)
+        if (!tipos.includes(this.tipoDocumento())) this.tipoDocumento.set(tipos[0])
         this.carregandoDetalhe.set(false)
       },
       error: (error: unknown) => {

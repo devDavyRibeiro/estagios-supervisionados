@@ -29,9 +29,12 @@
         }
 
         @if (auth.isAluno()) {
-          <span class="nav-caption nav-caption-spaced">ESTÁGIOS</span>
+          <span class="nav-caption nav-caption-spaced">ÁREA DO ALUNO</span>
+          <a routerLink="/perfil" routerLinkActive="active" (click)="fecharMenu()">
+            <span class="nav-icon">♙</span><span>Meu perfil</span><span class="nav-chevron">›</span>
+          </a>
           <a routerLink="/solicitacoes" routerLinkActive="active" (click)="fecharMenu()">
-            <span class="nav-icon">▣</span><span>Solicitações</span><span class="nav-chevron">›</span>
+            <span class="nav-icon">▣</span><span>Solicitações de estágio</span><span class="nav-chevron">›</span>
           </a>
         }
       </nav>

@@ -413,4 +413,39 @@ describe('solicitações de estágio regular', () => {
     expect(await DocumentoModel.count()).toBe(0)
     expect(readdirSync(join(diretorioTemporario, 'uploads'))).toHaveLength(0)
   })
+
+  it('vincula concedentes ao aluno criador e restringe a edição ao proprietário', async () => {
+    const criarResponse = await fetch(`${baseUrl}/api/concedentes`, {
+      method: 'POST',
+      headers: headers(usuarioRegularId),
+      body: JSON.stringify({
+        razao_social: 'Concedente criada pelo aluno',
+        identificador: '00.000.000/0001-77',
+        contato: 'empresa@example.test',
+        situacao_convenio_declarada: 'Ativo',
+      }),
+    })
+    const criada = await criarResponse.json() as { id: number; criado_por: number }
+    const minhasResponse = await fetch(`${baseUrl}/api/concedentes/minhas`, {
+      headers: headers(usuarioRegularId),
+    })
+    const minhas = await minhasResponse.json() as Array<{ id: number }>
+    const negada = await fetch(`${baseUrl}/api/concedentes/${criada.id}`, {
+      method: 'PUT',
+      headers: headers(usuarioOutroId),
+      body: JSON.stringify({ contato: 'alteracao@example.test' }),
+    })
+    const atualizada = await fetch(`${baseUrl}/api/concedentes/${criada.id}`, {
+      method: 'PUT',
+      headers: headers(usuarioRegularId),
+      body: JSON.stringify({ contato: 'novo-contato@example.test' }),
+    })
+
+    expect(criarResponse.status).toBe(201)
+    expect(criada.criado_por).toBe(usuarioRegularId)
+    expect(minhas.map(({ id }) => id)).toEqual([criada.id])
+    expect(negada.status).toBe(403)
+    expect(atualizada.status).toBe(200)
+    expect((await atualizada.json()).contato).toBe('novo-contato@example.test')
+  })
 })

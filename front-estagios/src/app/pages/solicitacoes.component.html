@@ -2,7 +2,7 @@
   <div>
     <span class="eyebrow">ÁREA DO ALUNO</span>
     <h1>Minhas solicitações</h1>
-    <p>Abra um rascunho, anexe os documentos e acompanhe o andamento do estágio.</p>
+    <p>Abra uma solicitação de estágio regular, equivalência profissional ou equiparação acadêmica.</p>
   </div>
   <button class="button button-primary" type="button" (click)="alternarCriacao()">
     {{ mostrarCriacao() ? 'Fechar formulário' : '+ Nova solicitação' }}
@@ -10,7 +10,7 @@
 </section>
 
 <div class="alert alert-info">
-  Nesta etapa, solicitações podem ser criadas, documentadas, enviadas e consultadas. A API atual não oferece edição ou exclusão.
+  Crie o rascunho primeiro. Depois, anexe os documentos comprobatórios exigidos para a modalidade e envie para conferência.
 </div>
 @if (erro()) { <div class="alert alert-error" role="alert">{{ erro() }}</div> }
 @if (sucesso()) { <div class="alert alert-success" role="status">{{ sucesso() }}</div> }
@@ -20,88 +20,123 @@
     <div class="section-heading">
       <div>
         <span class="eyebrow">ETAPA 1</span>
-        <h2>Criar rascunho de estágio regular</h2>
+        <h2>Criar rascunho de solicitação</h2>
       </div>
       <span class="step-number">01</span>
     </div>
     <p class="form-intro">O curso será obtido do seu cadastro. A matrícula precisa estar regular para abrir a solicitação.</p>
-    <form class="data-form request-create-form" [formGroup]="formulario" (ngSubmit)="criar()">
-      <div class="form-field concedente-choice">
-        <span>Concedente *</span>
-        <div class="choice-buttons">
-          <button
-            class="button button-small"
-            [class.button-primary]="modoConcedente() === 'nova'"
-            [class.button-secondary]="modoConcedente() !== 'nova'"
-            type="button"
-            (click)="definirModoConcedente('nova')">
-            Cadastrar concedente
-          </button>
-          <button
-            class="button button-small"
-            [class.button-primary]="modoConcedente() === 'existente'"
-            [class.button-secondary]="modoConcedente() !== 'existente'"
-            type="button"
-            (click)="definirModoConcedente('existente')">
-            Usar concedente cadastrada
-          </button>
-        </div>
-      </div>
-      @if (modoConcedente() === 'nova') {
-        <div class="concedente-fields" [formGroup]="formularioConcedente">
-          <label class="form-field">
-            <span>Razão social *</span>
-            <input type="text" formControlName="razao_social" maxlength="150">
-            @if (formularioConcedente.controls.razao_social.touched && formularioConcedente.controls.razao_social.invalid) {
-              <small class="field-error">Informe a razão social.</small>
-            }
-          </label>
-          <label class="form-field">
-            <span>CNPJ / identificador *</span>
-            <input type="text" formControlName="identificador" maxlength="50">
-            @if (formularioConcedente.controls.identificador.touched && formularioConcedente.controls.identificador.invalid) {
-              <small class="field-error">Informe o identificador da concedente.</small>
-            }
-          </label>
-          <label class="form-field">
-            <span>Contato *</span>
-            <input type="text" formControlName="contato" maxlength="100">
-            @if (formularioConcedente.controls.contato.touched && formularioConcedente.controls.contato.invalid) {
-              <small class="field-error">Informe um contato.</small>
-            }
-          </label>
-          <label class="form-field">
-            <span>Situação declarada do convênio *</span>
-            <input type="text" formControlName="situacao_convenio_declarada" maxlength="50">
-            @if (formularioConcedente.controls.situacao_convenio_declarada.touched && formularioConcedente.controls.situacao_convenio_declarada.invalid) {
-              <small class="field-error">Informe a situação declarada do convênio.</small>
-            }
-          </label>
-        </div>
-      } @else {
-        <label class="form-field">
-          <span>Empresa concedente *</span>
-          <select formControlName="concedente_id">
-            <option [ngValue]="null">Selecione uma empresa</option>
-            @for (empresa of concedentes(); track empresa.id) {
-              <option [ngValue]="empresa.id">{{ empresa.razao_social }}</option>
-            }
-          </select>
-          @if (formulario.controls.concedente_id.touched && formulario.controls.concedente_id.invalid) {
-            <small class="field-error">Selecione a empresa concedente.</small>
-          }
-          @if (!concedentes().length) {
-            <small class="field-hint">Ainda não há concedentes cadastradas. Cadastre uma para continuar.</small>
-          }
-        </label>
-      }
-      <label class="form-field">
-        <span>Responsável pelo seguro *</span>
-        <select formControlName="responsavel_seguro">
-          <option value="Concedente">Concedente</option>
-          <option value="Instituição">Instituição</option>
+    <form class="data-form request-create-form" (ngSubmit)="criar()">
+      <label class="form-field request-modality">
+        <span>Modalidade *</span>
+        <select [value]="modalidadeNova()" (change)="alterarModalidade($event)">
+          <option value="Estágio Regular">Estágio Regular</option>
+          <option value="Equivalência Profissional">Equivalência Profissional</option>
+          <option value="Equiparação Acadêmica">Equiparação Acadêmica</option>
         </select>
       </label>
+
+      @if (modalidadeNova() === 'Estágio Regular') {
+        <div class="request-fields" [formGroup]="formulario">
+          <div class="data-form">
+            <div class="form-field concedente-choice">
+              <span>Concedente *</span>
+              <div class="choice-buttons">
+                <button
+                  class="button button-small"
+                  [class.button-primary]="modoConcedente() === 'nova'"
+                  [class.button-secondary]="modoConcedente() !== 'nova'"
+                  type="button"
+                  (click)="definirModoConcedente('nova')">
+                  Cadastrar concedente
+                </button>
+                <button
+                  class="button button-small"
+                  [class.button-primary]="modoConcedente() === 'existente'"
+                  [class.button-secondary]="modoConcedente() !== 'existente'"
+                  type="button"
+                  (click)="definirModoConcedente('existente')">
+                  Usar concedente cadastrada
+                </button>
+              </div>
+            </div>
+            @if (modoConcedente() === 'nova') {
+              <div class="concedente-fields" [formGroup]="formularioConcedente">
+                <label class="form-field">
+                  <span>Razão social *</span>
+                  <input type="text" formControlName="razao_social" maxlength="150">
+                  @if (formularioConcedente.controls.razao_social.touched && formularioConcedente.controls.razao_social.invalid) {
+                    <small class="field-error">Informe a razão social.</small>
+                  }
+                </label>
+                <label class="form-field">
+                  <span>CNPJ / identificador *</span>
+                  <input type="text" formControlName="identificador" maxlength="50">
+                  @if (formularioConcedente.controls.identificador.touched && formularioConcedente.controls.identificador.invalid) {
+                    <small class="field-error">Informe o identificador da concedente.</small>
+                  }
+                </label>
+                <label class="form-field">
+                  <span>Contato *</span>
+                  <input type="text" formControlName="contato" maxlength="100">
+                  @if (formularioConcedente.controls.contato.touched && formularioConcedente.controls.contato.invalid) {
+                    <small class="field-error">Informe um contato.</small>
+                  }
+                </label>
+                <label class="form-field">
+                  <span>Situação declarada do convênio *</span>
+                  <input type="text" formControlName="situacao_convenio_declarada" maxlength="50">
+                  @if (formularioConcedente.controls.situacao_convenio_declarada.touched && formularioConcedente.controls.situacao_convenio_declarada.invalid) {
+                    <small class="field-error">Informe a situação declarada do convênio.</small>
+                  }
+                </label>
+              </div>
+            } @else {
+              <label class="form-field">
+                <span>Empresa concedente *</span>
+                <select formControlName="concedente_id">
+                  <option [ngValue]="null">Selecione uma empresa</option>
+                  @for (empresa of concedentes(); track empresa.id) {
+                    <option [ngValue]="empresa.id">{{ empresa.razao_social }}</option>
+                  }
+                </select>
+                @if (formulario.controls.concedente_id.touched && formulario.controls.concedente_id.invalid) {
+                  <small class="field-error">Selecione a empresa concedente.</small>
+                }
+                @if (!concedentes().length) {
+                  <small class="field-hint">Ainda não há concedentes cadastradas. Cadastre uma para continuar.</small>
+                }
+              </label>
+            }
+            <label class="form-field">
+              <span>Responsável pelo seguro *</span>
+              <select formControlName="responsavel_seguro">
+                <option value="Concedente">Concedente</option>
+                <option value="Instituição">Instituição</option>
+              </select>
+            </label>
+          </div>
+        </div>
+      } @else {
+        <div class="request-fields data-form" [formGroup]="formularioEquivalencia">
+          <label class="form-field">
+            <span>Descrição técnica da atividade *</span>
+            <textarea formControlName="descricao_atividade" rows="4" maxlength="5000"></textarea>
+            @if (formularioEquivalencia.controls.descricao_atividade.touched && formularioEquivalencia.controls.descricao_atividade.invalid) {
+              <small class="field-error">Descreva a atividade (até 5000 caracteres).</small>
+            }
+          </label>
+          <label class="form-field">
+            <span>Carga horária solicitada *</span>
+            <input type="number" formControlName="carga_horaria_solicitada" min="1" step="1">
+            @if (formularioEquivalencia.controls.carga_horaria_solicitada.touched && formularioEquivalencia.controls.carga_horaria_solicitada.invalid) {
+              <small class="field-error">Informe uma carga horária maior que zero.</small>
+            }
+          </label>
+          @if (modalidadeNova() === 'Equiparação Acadêmica') {
+            <p class="field-hint request-hint">A criação depende de o PPC do seu curso permitir equiparação acadêmica.</p>
+          }
+        </div>
+      }
       <div class="form-actions">
         <button class="button button-primary" type="submit" [disabled]="enviando()">
           {{ enviando() ? 'Criando...' : 'Criar rascunho' }}
@@ -159,8 +194,18 @@
 
       <div class="detail-facts">
         <div><small>Modalidade</small><strong>{{ item.modalidade }}</strong></div>
-        <div><small>Concedente</small><strong>{{ nomeConcedente(item.concedente_id) }}</strong></div>
-        <div><small>Responsável pelo seguro</small><strong>{{ item.responsavel_seguro }}</strong></div>
+        @if (item.concedente_id !== null) {
+          <div><small>Concedente</small><strong>{{ nomeConcedente(item.concedente_id) }}</strong></div>
+        }
+        @if (item.responsavel_seguro) {
+          <div><small>Responsável pelo seguro</small><strong>{{ item.responsavel_seguro }}</strong></div>
+        }
+        @if (item.descricao_atividade) {
+          <div><small>Atividade descrita</small><strong>{{ item.descricao_atividade }}</strong></div>
+        }
+        @if (item.carga_horaria_solicitada !== null) {
+          <div><small>Carga horária solicitada</small><strong>{{ item.carga_horaria_solicitada }} horas</strong></div>
+        }
         <div><small>Criada em</small><strong>{{ formatarData(item.criada_em) }}</strong></div>
         <div><small>Enviada em</small><strong>{{ formatarData(item.enviada_em) }}</strong></div>
       </div>
@@ -187,9 +232,10 @@
         <form class="upload-form" (submit)="$event.preventDefault(); anexar(documentoInput)">
           <label class="form-field upload-type">
             <span>Tipo de documento</span>
-            <select [value]="tipoDocumento()" (change)="alterarTipo($event)">
-              <option value="TCE">TCE</option>
-              <option value="PAE">PAE</option>
+            <select [value]="tipoDocumento()" (change)="alterarTipo($event, item)">
+              @for (tipo of tiposDocumentoDisponiveis(item); track tipo) {
+                <option [value]="tipo">{{ nomeTipoDocumento(tipo) }}</option>
+              }
             </select>
           </label>
           <label class="form-field upload-file">
@@ -202,9 +248,9 @@
         </form>
         <div class="submission-bar">
           @if (possuiDocumentosObrigatorios(item)) {
-            <span class="ready-message"><span>✓</span> TCE e PAE anexados. Você pode enviar para conferência.</span>
+            <span class="ready-message"><span>✓</span> Documentação obrigatória anexada. Você pode enviar para conferência.</span>
           } @else {
-            <span class="pending-message">Para enviar, anexe pelo menos um TCE e um PAE.</span>
+            <span class="pending-message">{{ mensagemDocumentosObrigatorios(item) }}</span>
           }
           <button class="button button-primary" type="button" [disabled]="!possuiDocumentosObrigatorios(item) || enviando()" (click)="enviar()">
             Enviar à Secretaria
