@@ -91,6 +91,64 @@ describe('alunos', () => {
     expect(next).not.toHaveBeenCalled()
   })
 
+  it.each([
+    ['omitido', { usuario_id: 7, matricula: '20260002', situacao_matricula: 'Regular' }],
+    ['nulo', { usuario_id: 7, matricula: '20260002', curso_id: null, situacao_matricula: 'Regular' }],
+    ['vazio', { usuario_id: 7, matricula: '20260002', curso_id: '', situacao_matricula: 'Regular' }],
+  ])('aceita curso %s e define matrícula irregular', (_caso, body) => {
+    const { req, next } = executarMiddleware(validarCriacaoAluno, body)
+
+    expect(req.body).toEqual({
+      usuario_id: 7,
+      matricula: '20260002',
+      curso_id: null,
+      situacao_matricula: 'Irregular',
+    })
+    expect(next).toHaveBeenCalledOnce()
+  })
+
+  it('aceita criação sem matrícula e situação', () => {
+    const { req, next } = executarMiddleware(validarCriacaoAluno, {
+      usuario_id: 7,
+    })
+
+    expect(req.body).toMatchObject({
+      usuario_id: 7,
+      curso_id: null,
+      situacao_matricula: 'Irregular',
+    })
+    expect(req.body.matricula).toBeUndefined()
+    expect(next).toHaveBeenCalledOnce()
+  })
+
+  it('define situação regular quando o curso existe e a situação foi omitida', () => {
+    const { req, next } = executarMiddleware(validarCriacaoAluno, {
+      usuario_id: 7,
+      curso_id: 2,
+    })
+
+    expect(req.body).toMatchObject({
+      usuario_id: 7,
+      curso_id: 2,
+      situacao_matricula: 'Regular',
+    })
+    expect(req.body.matricula).toBeUndefined()
+    expect(next).toHaveBeenCalledOnce()
+  })
+
+  it('aceita remover o curso na atualização e marca matrícula irregular', () => {
+    const { req, next } = executarMiddleware(validarAtualizacaoAluno, {
+      curso_id: null,
+      situacao_matricula: 'Regular',
+    })
+
+    expect(req.body).toEqual({
+      curso_id: null,
+      situacao_matricula: 'Irregular',
+    })
+    expect(next).toHaveBeenCalledOnce()
+  })
+
   it('normaliza os filtros de listagem no middleware', () => {
     const { res, next } = executarMiddleware(validarFiltrosAluno, undefined, {
       curso_id: '2',
@@ -111,5 +169,14 @@ describe('alunos', () => {
 
     expect(res.status).toHaveBeenCalledWith(400)
     expect(next).not.toHaveBeenCalled()
+  })
+
+  it('ignora filtro de curso vazio', () => {
+    const { res, next } = executarMiddleware(validarFiltrosAluno, undefined, {
+      curso_id: '',
+    })
+
+    expect(res.locals.dadosValidados).toEqual({})
+    expect(next).toHaveBeenCalledOnce()
   })
 })

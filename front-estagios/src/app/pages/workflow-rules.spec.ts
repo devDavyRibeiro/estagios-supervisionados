@@ -1,0 +1,255 @@
+import { HttpClient, provideHttpClient, withInterceptors } from '@angular/common/http'
+import { HttpTestingController, provideHttpClientTesting } from '@angular/common/http/testing'
+import { TestBed } from '@angular/core/testing'
+import { ActivatedRoute, convertToParamMap, provideRouter } from '@angular/router'
+import { of } from 'rxjs'
+import { vi } from 'vitest'
+import { ApiService } from '../core/api.service'
+import { authInterceptor } from '../core/auth.interceptor'
+import { CrudPageComponent } from './crud-page.component'
+import { SolicitacoesComponent } from './solicitacoes.component'
+
+describe('workflow rules', () => {
+  it('creates an aluno record after creating a user with the ALU profile', async () => {
+    const api = criarApiMock()
+    await TestBed.configureTestingModule({
+      imports: [CrudPageComponent],
+      providers: [
+        provideRouter([]),
+        {
+          provide: ActivatedRoute,
+          useValue: { paramMap: of(convertToParamMap({ resource: 'usuarios' })) },
+        },
+        { provide: ApiService, useValue: api },
+      ],
+    }).compileComponents()
+
+    const fixture = TestBed.createComponent(CrudPageComponent)
+    fixture.detectChanges()
+    const component = fixture.componentInstance
+    component.iniciarCadastro()
+    component.formulario.patchValue({
+      nome: 'Ana Aluna',
+      email: 'ana@example.com',
+      senha_hash: 'senha-segura',
+      perfil: 'ALU',
+      curso_id: 3,
+    })
+    component.salvar()
+
+    expect(api.post).toHaveBeenNthCalledWith(1, '/usuarios', expect.objectContaining({ perfil: 'ALU' }))
+    expect(api.post).toHaveBeenNthCalledWith(2, '/alunos', {
+      usuario_id: 21,
+      curso_id: 3,
+    })
+    fixture.destroy()
+  })
+
+  it('creates a course-less aluno with irregular enrollment', async () => {
+    const api = criarApiMock()
+    await TestBed.configureTestingModule({
+      imports: [CrudPageComponent],
+      providers: [
+        provideRouter([]),
+        {
+          provide: ActivatedRoute,
+          useValue: { paramMap: of(convertToParamMap({ resource: 'usuarios' })) },
+        },
+        { provide: ApiService, useValue: api },
+      ],
+    }).compileComponents()
+
+    const fixture = TestBed.createComponent(CrudPageComponent)
+    fixture.detectChanges()
+    const component = fixture.componentInstance
+    component.iniciarCadastro()
+    component.formulario.patchValue({
+      nome: 'Ana sem curso',
+      email: 'ana@example.com',
+      senha_hash: 'senha-segura',
+      perfil: 'ALU',
+      curso_id: null,
+    })
+    component.salvar()
+
+    expect(api.post).toHaveBeenNthCalledWith(2, '/alunos', {
+      usuario_id: 21,
+      curso_id: null,
+    })
+    fixture.destroy()
+  })
+
+  it('allows clearing a student course while editing', async () => {
+    const api = criarApiMock()
+    await TestBed.configureTestingModule({
+      imports: [CrudPageComponent],
+      providers: [
+        provideRouter([]),
+        {
+          provide: ActivatedRoute,
+          useValue: { paramMap: of(convertToParamMap({ resource: 'alunos' })) },
+        },
+        { provide: ApiService, useValue: api },
+      ],
+    }).compileComponents()
+
+    const fixture = TestBed.createComponent(CrudPageComponent)
+    fixture.detectChanges()
+    const component = fixture.componentInstance
+    component.editar({
+      id: 4,
+      matricula: 'A-102',
+      curso_id: 3,
+      situacao_matricula: 'Regular',
+    })
+    component.formulario.patchValue({
+      curso_id: null,
+    })
+    component.salvar()
+
+    expect(api.put).toHaveBeenCalledWith('/alunos/4', {
+      curso_id: null,
+    })
+    fixture.destroy()
+  })
+
+  it.each(['alunos', 'concedentes'] as const)(
+    'allows only editing existing %s records in direct management pages',
+    async (resource) => {
+      const registro = resource === 'alunos'
+        ? {
+          id: 4,
+          matricula: 'A-102',
+          curso_id: null,
+          situacao_matricula: 'Irregular',
+          usuario: { nome: 'Ana Aluna' },
+        }
+        : {
+          id: 8,
+          razao_social: 'Empresa Exemplo',
+          identificador: '00.000.000/0001-00',
+          contato: 'contato@example.com',
+          situacao_convenio_declarada: 'Ativo',
+        }
+      const api = criarApiMock({ [`/${resource}`]: [registro] })
+      await TestBed.configureTestingModule({
+        imports: [CrudPageComponent],
+        providers: [
+          provideRouter([]),
+          {
+            provide: ActivatedRoute,
+            useValue: { paramMap: of(convertToParamMap({ resource })) },
+          },
+          { provide: ApiService, useValue: api },
+        ],
+      }).compileComponents()
+
+      const fixture = TestBed.createComponent(CrudPageComponent)
+      fixture.detectChanges()
+      const component = fixture.componentInstance
+
+      expect(component.podeCadastrar()).toBe(false)
+      expect(component.podeExcluir()).toBe(false)
+      expect(fixture.nativeElement.querySelector('.page-heading .button-primary')).toBeNull()
+      const botoesAcao = fixture.nativeElement.querySelectorAll('.row-actions button') as NodeListOf<HTMLButtonElement>
+      expect(Array.from(botoesAcao).map(button => button.textContent?.trim()))
+        .toEqual(['Editar'])
+
+      component.iniciarCadastro()
+      component.confirmarExclusao(registro)
+      component.salvar()
+      component.excluir()
+
+      expect(component.mostrarFormulario()).toBe(false)
+      expect(component.registroParaExcluir()).toBeNull()
+      expect(api.post).not.toHaveBeenCalled()
+      expect(api.delete).not.toHaveBeenCalled()
+      fixture.destroy()
+    },
+  )
+
+  it('creates a concedente before opening a student request', async () => {
+    const api = criarApiMock()
+    await TestBed.configureTestingModule({
+      imports: [SolicitacoesComponent],
+      providers: [
+        provideRouter([]),
+        { provide: ApiService, useValue: api },
+      ],
+    }).compileComponents()
+
+    const fixture = TestBed.createComponent(SolicitacoesComponent)
+    fixture.detectChanges()
+    const component = fixture.componentInstance
+    component.formularioConcedente.patchValue({
+      razao_social: 'Empresa Exemplo',
+      identificador: '00.000.000/0001-00',
+      contato: 'contato@example.com',
+      situacao_convenio_declarada: 'Ativo',
+    })
+    component.criar()
+
+    expect(api.post).toHaveBeenNthCalledWith(1, '/concedentes', {
+      razao_social: 'Empresa Exemplo',
+      identificador: '00.000.000/0001-00',
+      contato: 'contato@example.com',
+      situacao_convenio_declarada: 'Ativo',
+    })
+    expect(api.post).toHaveBeenNthCalledWith(2, '/solicitacoes', {
+      concedente_id: 12,
+      responsavel_seguro: 'Concedente',
+    })
+    fixture.destroy()
+  })
+
+  it('logs failed HTTP operations and preserves the error for the caller', () => {
+    TestBed.configureTestingModule({
+      providers: [
+        provideHttpClient(withInterceptors([authInterceptor])),
+        provideHttpClientTesting(),
+      ],
+    })
+    const http = TestBed.inject(HttpClient)
+    const httpTesting = TestBed.inject(HttpTestingController)
+    const consoleError = vi.spyOn(console, 'error').mockImplementation(() => undefined)
+    const onError = vi.fn()
+
+    http.get('/api/failure').subscribe({ error: onError })
+    httpTesting.expectOne('/api/failure').flush(
+      { erro: 'Falha de teste.' },
+      { status: 500, statusText: 'Server Error' },
+    )
+
+    expect(consoleError).toHaveBeenCalledWith('[API] GET /api/failure falhou (status 500).')
+    expect(onError).toHaveBeenCalled()
+    httpTesting.verify()
+    consoleError.mockRestore()
+  })
+})
+
+function criarApiMock(registros: Record<string, unknown[]> = {}) {
+  return {
+    get: vi.fn((path: string) => {
+      if (path === '/cursos') {
+        return of([{ id: 3, nome: 'Sistemas', carga_horaria_estagio: 300, permite_equiparacao: false }])
+      }
+      return of(registros[path] ?? [])
+    }),
+    post: vi.fn((path: string) => {
+      if (path === '/usuarios') return of({ id: 21 })
+      if (path === '/concedentes') {
+        return of({
+          id: 12,
+          razao_social: 'Empresa Exemplo',
+          identificador: '00.000.000/0001-00',
+          contato: 'contato@example.com',
+          situacao_convenio_declarada: 'Ativo',
+        })
+      }
+      return of({ id: 30 })
+    }),
+    put: vi.fn(() => of({})),
+    patch: vi.fn(() => of({})),
+    delete: vi.fn(() => of(undefined)),
+  }
+}

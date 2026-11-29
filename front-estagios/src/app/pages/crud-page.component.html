@@ -1,0 +1,166 @@
+<section class="page-heading">
+  <div>
+    <span class="eyebrow">ADMINISTRAÇÃO</span>
+    <h1>{{ definicao().title }}</h1>
+    <p>{{ descricaoPagina() }}</p>
+  </div>
+  @if (podeCadastrar()) {
+    <button class="button button-primary" type="button" (click)="iniciarCadastro()">
+      <span aria-hidden="true">+</span> Novo {{ definicao().singular }}
+    </button>
+  }
+</section>
+
+@if (erro()) {
+  <div class="alert alert-error" role="alert">{{ erro() }}</div>
+}
+@if (sucesso()) {
+  <div class="alert alert-success" role="status">{{ sucesso() }}</div>
+}
+
+@if (mostrarFormulario() && (registroEditando() || podeCadastrar())) {
+  <section class="content-panel surface form-panel">
+    <div class="section-heading">
+      <div>
+        <span class="eyebrow">{{ registroEditando() ? 'ATUALIZAÇÃO' : 'NOVO REGISTRO' }}</span>
+        <h2>{{ registroEditando() ? 'Editar ' + definicao().singular : 'Cadastrar ' + definicao().singular }}</h2>
+      </div>
+      <button class="icon-button" type="button" aria-label="Fechar formulário" (click)="cancelarEdicao()">×</button>
+    </div>
+
+    <form class="data-form" [formGroup]="formulario" (ngSubmit)="salvar()">
+      @for (campo of campos(); track campo.key) {
+        @if (campoVisivel(campo)) {
+          @if (campo.type === 'checkbox') {
+            <label class="checkbox-field">
+              <input type="checkbox" [formControlName]="campo.key">
+              <span>{{ campo.label }}</span>
+            </label>
+          } @else {
+            <label class="form-field">
+              <span>{{ campo.label }}{{ campo.required ? ' *' : '' }}</span>
+              @if (campo.type === 'select') {
+                <select
+                  [formControlName]="campo.key"
+                  (change)="campoAlterado(campo)">
+                  <option [ngValue]="null">{{ campo.key === 'curso_id' ? 'Sem curso' : 'Selecione...' }}</option>
+                  @for (opcao of opcoesDoCampo(campo); track opcao.value) {
+                    <option [ngValue]="opcao.value">{{ opcao.label }}</option>
+                  }
+                </select>
+                @if (campo.key === 'usuario_id' && !opcoesDoCampo(campo).length) {
+                  <small class="field-hint">Não há contas de aluno disponíveis. Cadastre uma conta com perfil Aluno primeiro.</small>
+                }
+                @if (campo.key === 'curso_id' && !opcoesDoCampo(campo).length) {
+                  <small class="field-hint">Cadastre um curso antes de criar o aluno.</small>
+                }
+              } @else {
+                <input
+                  [type]="campo.type"
+                  [formControlName]="campo.key"
+                  [attr.maxlength]="campo.maxLength ?? null"
+                  [attr.min]="campo.type === 'number' ? 1 : null"
+                  [attr.step]="campo.type === 'number' ? 1 : null"
+                  [placeholder]="campo.type === 'password' ? '••••••••' : ''"
+                  [autocomplete]="campo.type === 'password' ? 'new-password' : 'off'">
+              }
+              @if (campo.hint) { <small class="field-hint">{{ campo.hint }}</small> }
+              @if (formulario.controls[campo.key].invalid && (formulario.controls[campo.key].touched || formularioEnviado())) {
+                <small class="field-error">
+                  @if (formulario.controls[campo.key].hasError('email')) {
+                    Informe um e-mail válido.
+                  } @else if (formulario.controls[campo.key].hasError('min')) {
+                    Informe um valor maior que zero.
+                  } @else if (formulario.controls[campo.key].hasError('maxlength')) {
+                    O valor ultrapassa o limite permitido.
+                  } @else {
+                    Este campo é obrigatório.
+                  }
+                </small>
+              }
+            </label>
+          }
+        }
+      }
+
+      <div class="form-actions">
+        <button class="button button-secondary" type="button" (click)="cancelarEdicao()">Cancelar</button>
+        <button class="button button-primary" type="submit" [disabled]="salvando()">
+          {{ salvando() ? 'Salvando...' : registroEditando() ? 'Salvar alterações' : 'Cadastrar' }}
+        </button>
+      </div>
+    </form>
+  </section>
+}
+
+<section class="content-panel surface">
+  <div class="section-heading list-heading">
+    <div>
+      <span class="eyebrow">REGISTROS</span>
+      <h2>{{ definicao().title }} cadastrados</h2>
+    </div>
+    <label class="search-box">
+      <span aria-hidden="true">⌕</span>
+      <input type="search" [value]="pesquisa()" (input)="atualizarPesquisa($event)" placeholder="Buscar registro">
+    </label>
+  </div>
+
+  @if (carregando()) {
+    <div class="loading-state"><span class="spinner"></span> Carregando registros...</div>
+  } @else if (registrosFiltrados().length) {
+    <div class="table-wrap">
+      <table class="data-table">
+        <thead>
+          <tr>
+            @for (coluna of definicao().columns; track coluna.key) {
+              <th scope="col">{{ coluna.label }}</th>
+            }
+            <th scope="col" class="actions-heading">Ações</th>
+          </tr>
+        </thead>
+        <tbody>
+          @for (registro of registrosFiltrados(); track registro['id']) {
+            <tr>
+              @for (coluna of definicao().columns; track coluna.key) {
+                <td>{{ formatarCelula(registro, coluna.key) }}</td>
+              }
+              <td class="row-actions">
+                <button class="button button-small button-secondary" type="button" (click)="editar(registro)">Editar</button>
+                @if (podeExcluir()) {
+                  <button class="button button-small button-danger-ghost" type="button" (click)="confirmarExclusao(registro)">Excluir</button>
+                }
+              </td>
+            </tr>
+          }
+        </tbody>
+      </table>
+    </div>
+  } @else {
+    <div class="empty-state compact-empty">
+      <span class="empty-mark">⌕</span>
+      <strong>{{ mensagemListaVazia() }}</strong>
+      <p>{{ descricaoListaVazia() }}</p>
+    </div>
+  }
+  @if (!carregando()) {
+    <div class="table-footer">{{ registrosFiltrados().length }} registro(s)</div>
+  }
+</section>
+
+@if (podeExcluir()) {
+  @if (registroParaExcluir(); as registro) {
+    <div class="modal-backdrop" role="presentation">
+      <section class="confirm-dialog surface" role="alertdialog" aria-modal="true" aria-labelledby="delete-title">
+        <span class="dialog-icon">!</span>
+        <h2 id="delete-title">Excluir {{ definicao().singular }}?</h2>
+        <p>Esta ação não pode ser desfeita. Registros vinculados podem ser protegidos por regras de integridade.</p>
+        <div class="form-actions">
+          <button class="button button-secondary" type="button" (click)="registroParaExcluir.set(null)">Cancelar</button>
+          <button class="button button-danger" type="button" [disabled]="salvando()" (click)="excluir()">
+            {{ salvando() ? 'Excluindo...' : 'Sim, excluir' }}
+          </button>
+        </div>
+      </section>
+    </div>
+  }
+}

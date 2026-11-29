@@ -31,6 +31,9 @@ export const solicitacaoService = {
     if (!aluno) {
       throw new SolicitacaoError(403, 'A conta autenticada não está vinculada a um cadastro de aluno.')
     }
+    if (aluno.curso_id === null) {
+      throw new SolicitacaoError(422, 'A solicitação não pode ser criada: sem curso vinculado, a matrícula é irregular.')
+    }
     if (aluno.situacao_matricula !== 'Regular') {
       throw new SolicitacaoError(422, 'A solicitação não pode ser criada: a matrícula do aluno não está regular.')
     }

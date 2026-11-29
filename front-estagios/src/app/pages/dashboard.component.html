@@ -1,0 +1,96 @@
+<section class="page-heading">
+  <div>
+    <span class="eyebrow">VISÃO GERAL</span>
+    <h1>{{ auth.isAluno() ? 'Olá, ' + (auth.usuario()?.nome ?? 'aluno') : 'Painel de gestão' }}</h1>
+    <p>Acompanhe os dados e acesse rapidamente as áreas do sistema.</p>
+  </div>
+  @if (auth.isAluno()) {
+    <a class="button button-primary" routerLink="/solicitacoes">+ Nova solicitação</a>
+  } @else if (auth.isGestor()) {
+    <a class="button button-primary" routerLink="/cadastros/alunos">+ Cadastrar aluno</a>
+  }
+</section>
+
+@if (erro()) {
+  <div class="alert alert-error" role="alert">{{ erro() }}</div>
+}
+
+@if (carregando()) {
+  <div class="loading-state"><span class="spinner"></span> Carregando painel...</div>
+} @else {
+  @if (indicadores().length) {
+    <section class="stats-grid" aria-label="Indicadores">
+      @for (indicador of indicadores(); track indicador.rotulo) {
+        <a class="stat-card surface" [routerLink]="indicador.rota">
+          <div class="stat-card-top">
+            <span class="stat-icon">{{ indicador.icone }}</span>
+            <span class="stat-arrow" aria-hidden="true">↗</span>
+          </div>
+          <span class="stat-value">{{ indicador.valor }}</span>
+          <span class="stat-label">{{ indicador.rotulo }}</span>
+          <span class="stat-detail">{{ indicador.detalhe }}</span>
+        </a>
+      }
+    </section>
+  }
+
+  @if (auth.isGestor()) {
+    <section class="content-panel surface dashboard-shortcuts">
+      <div class="section-heading">
+        <div>
+          <span class="eyebrow">ATALHOS</span>
+          <h2>Cadastros do sistema</h2>
+        </div>
+        <span class="subtle-text">Acesso rápido às áreas administrativas</span>
+      </div>
+      <div class="shortcut-grid">
+        <a routerLink="/cadastros/usuarios" class="shortcut-card">
+          <span class="shortcut-icon">01</span><span><strong>Usuários</strong><small>Contas e perfis de acesso</small></span><b>→</b>
+        </a>
+        <a routerLink="/cadastros/alunos" class="shortcut-card">
+          <span class="shortcut-icon">02</span><span><strong>Alunos</strong><small>Matrículas e cursos vinculados</small></span><b>→</b>
+        </a>
+        <a routerLink="/cadastros/cursos" class="shortcut-card">
+          <span class="shortcut-icon">03</span><span><strong>Cursos</strong><small>Catálogo e carga horária</small></span><b>→</b>
+        </a>
+        <a routerLink="/cadastros/concedentes" class="shortcut-card">
+          <span class="shortcut-icon">04</span><span><strong>Concedentes</strong><small>Empresas e instituições</small></span><b>→</b>
+        </a>
+      </div>
+    </section>
+  } @else if (auth.isAluno()) {
+    <section class="content-panel surface">
+      <div class="section-heading">
+        <div>
+          <span class="eyebrow">ACOMPANHAMENTO</span>
+          <h2>Solicitações recentes</h2>
+        </div>
+        <a class="text-link" routerLink="/solicitacoes">Ver todas <span aria-hidden="true">→</span></a>
+      </div>
+      @if (solicitacoes().length) {
+        <div class="request-preview-list">
+          @for (item of solicitacoes().slice(0, 4); track item.id) {
+            <a class="request-preview" routerLink="/solicitacoes">
+              <span class="request-id">#{{ item.id }}</span>
+              <span class="request-main"><strong>{{ item.modalidade }}</strong><small>Criada em {{ item.criada_em | date:'dd/MM/yyyy' }}</small></span>
+              <span class="status-badge" [attr.data-status]="item.status">{{ item.status }}</span>
+            </a>
+          }
+        </div>
+      } @else {
+        <div class="empty-state">
+          <span class="empty-mark">+</span>
+          <strong>Você ainda não abriu uma solicitação.</strong>
+          <p>Crie um rascunho e anexe o TCE e o PAE para enviar à Secretaria.</p>
+          <a class="button button-primary" routerLink="/solicitacoes">Começar solicitação</a>
+        </div>
+      }
+    </section>
+  } @else {
+    <section class="content-panel surface empty-state">
+      <span class="empty-mark">ES</span>
+      <h2>Bem-vindo(a) ao portal</h2>
+      <p>Seu perfil {{ auth.nomePerfil() }} ainda não possui opções operacionais habilitadas nesta versão.</p>
+    </section>
+  }
+}

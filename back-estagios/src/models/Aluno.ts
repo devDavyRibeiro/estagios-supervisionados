@@ -36,13 +36,13 @@ export class AlunoModel extends Model {
   @Column(DataType.STRING(50))
   declare matricula: string
 
-  @AllowNull(false)
+  @AllowNull(true)
   @ForeignKey(() => CursoModel)
   @Column(DataType.INTEGER)
-  declare curso_id: number
+  declare curso_id: number | null
 
   @BelongsTo(() => CursoModel, 'curso_id')
-  declare curso?: CursoModel
+  declare curso?: CursoModel | null
 
   @AllowNull(false)
   @Column(DataType.STRING(50))

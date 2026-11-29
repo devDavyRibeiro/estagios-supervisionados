@@ -1,0 +1,58 @@
+export type Registro = Record<string, unknown>
+
+export interface OpcaoSelect {
+  label: string
+  value: string | number
+}
+
+export interface Curso {
+  id: number
+  nome: string
+  carga_horaria_estagio: number
+  permite_equiparacao: boolean
+}
+
+export interface Aluno {
+  id: number
+  usuario_id: number
+  matricula: string
+  curso_id: number | null
+  situacao_matricula: string
+  usuario?: { nome?: string; email?: string; perfil?: string }
+  curso?: { nome?: string } | null
+}
+
+export interface Concedente {
+  id: number
+  razao_social: string
+  identificador: string
+  contato: string
+  situacao_convenio_declarada: string
+}
+
+export interface Solicitacao {
+  id: number
+  modalidade: string
+  status: string
+  concedente_id: number
+  responsavel_seguro: string
+  criada_em: string
+  enviada_em: string | null
+  documentos?: DocumentoSolicitacao[]
+  historico_status?: HistoricoSolicitacao[]
+}
+
+export interface DocumentoSolicitacao {
+  id: number
+  tipo: string
+  nome_arquivo: string
+  data_envio: string
+}
+
+export interface HistoricoSolicitacao {
+  id: number
+  status_anterior: string | null
+  status_novo: string
+  motivo: string
+  data_hora: string
+}

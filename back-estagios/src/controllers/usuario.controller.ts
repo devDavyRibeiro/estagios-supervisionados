@@ -99,7 +99,7 @@ export async function loginUsuario(req: Request, res: Response): Promise<void> {
 export async function listarUsuarios(_req: Request, res: Response): Promise<void> {
   try {
     const usuarios = await UserModel.findAll({
-      attributes: ['nome', 'email', 'perfil', 'ativo'],
+      attributes: ['id', 'nome', 'email', 'perfil', 'ativo'],
       order: [['id', 'ASC']],
     })
     res.status(200).json(usuarios)

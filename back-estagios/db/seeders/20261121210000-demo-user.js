@@ -1,57 +1,60 @@
 'use strict';
+
+const { hash } = require('bcryptjs');
+
 require('dotenv').config()
-function obterSenhaHash() {
-  const senhaHash = process.env.HASH_SENHA
-  if (!senhaHash) {
-    throw new Error('Defina HASH_SENHA antes de executar as seeds de usuários.')
+function obterSalt() {
+  const Hash = process.env.HASH
+  if (!Hash) {
+    throw new Error('Defina HASH_ antes de executar as seeds de usuários.')
   }
-  return senhaHash
+  return Hash
 }
 
 /** @type {import('sequelize-cli').Seeder} */
 module.exports = {
   async up(queryInterface) {
-    const senhaHash = obterSenhaHash()
+    const HASH = obterSalt();
     await queryInterface.bulkInsert('users', [
       {
         nome: 'Davy Ribeiro',
         email: 'davy.oliv.ribeiro@gmail.com',
-        senha_hash: senhaHash,
+        senha_hash: await hash('1234',10),
         perfil: 'ALU',
         ativo: true,
       },
       {
         nome: 'Claúdia Levato de Souza',
         email: 'claudia.sec@estagios.com',
-        senha_hash: senhaHash,
+        senha_hash: await hash('1234',10),
         perfil: 'SEC',
         ativo: true,
       },
       {
         nome: 'Administrador',
         email: 'adm@estagios.com',
-        senha_hash: senhaHash,
+        senha_hash: await hash('1234',10),
         perfil: 'ADM',
         ativo: true,
       },
       {
         nome: 'Letícia Ramos Neto',
         email: 'lee@gmail.com',
-        senha_hash: senhaHash,
+        senha_hash: await hash('1234',10),
         perfil: 'ALU',
         ativo: true,
       },
       {
         nome: 'Caio Belmonte Oliveira',
         email: 'caio@gmail.com',
-        senha_hash: senhaHash,
+        senha_hash: await hash('1234',10),
         perfil: 'ALU',
         ativo: true,
       },
       {
         nome: 'Ana Beatriz Mattos',
         email: 'ana@gmail.com',
-        senha_hash: senhaHash,
+        senha_hash: await hash('1234',10),
         perfil: 'ALU',
         ativo: true,
       },

@@ -73,7 +73,7 @@ module.exports = {
       },
       curso_id: {
         type: Sequelize.DataTypes.INTEGER,
-        allowNull: false,
+        allowNull: true,
         references: { model: 'cursos', key: 'id' },
         onUpdate: 'CASCADE',
         onDelete: 'RESTRICT',

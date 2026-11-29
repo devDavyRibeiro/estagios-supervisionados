@@ -178,6 +178,20 @@ describe('solicitações de estágio regular', () => {
 
     expect(response.status).toBe(422)
     expect((await response.json()).erro).toMatch(/matrícula.*regular/i)
+  })
+
+  it('bloqueia a criação se o aluno não tiver curso vinculado', async () => {
+    const aluno = await AlunoModel.findOne({ where: { usuario_id: usuarioRegularId } })
+    await aluno?.update({ curso_id: null, situacao_matricula: 'Regular' })
+
+    const response = await fetch(`${baseUrl}/api/solicitacoes`, {
+      method: 'POST',
+      headers: headers(usuarioRegularId),
+      body: JSON.stringify({ concedente_id: concedenteId, responsavel_seguro: 'Concedente' }),
+    })
+
+    expect(response.status).toBe(422)
+    expect((await response.json()).erro).toMatch(/sem curso.*irregular/i)
     expect(await SolicitacaoModel.count()).toBe(0)
   })
 

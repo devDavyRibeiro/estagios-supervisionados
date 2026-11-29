@@ -331,12 +331,12 @@ describe('loginUsuario', () => {
 
 describe('listarUsuarios', () => {
   it('retorna a lista com seleção e ordenação configuradas', async () => {
-    const lista = [{ nome: 'Ana Silva', email: 'ana@example.test', perfil: 'admin', ativo: true }]
+    const lista = [{ id: 7, nome: 'Ana Silva', email: 'ana@example.test', perfil: 'admin', ativo: true }]
     mocks.findAll.mockResolvedValue(lista)
     const res = responseMock()
     await listarUsuarios(requestMock(), res)
     expect(mocks.findAll).toHaveBeenCalledWith({
-      attributes: ['nome', 'email', 'perfil', 'ativo'],
+      attributes: ['id', 'nome', 'email', 'perfil', 'ativo'],
       order: [['id', 'ASC']],
     })
     expect(res.json).toHaveBeenCalledWith(lista)

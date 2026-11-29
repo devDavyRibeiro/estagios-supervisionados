@@ -41,9 +41,6 @@ export const openApiSpec = {
           senha_hash: { type: 'string', format: 'password', description: 'Senha em texto puro; o servidor armazena somente o hash.' },
           perfil: { type: 'string', maxLength: 50, example: 'SEC' },
           ativo: { type: 'boolean' },
-          matricula: { type: 'string', maxLength: 50, description: 'Obrigatório para perfil ALU/ALUNO.' },
-          curso_id: { type: 'integer', minimum: 1, description: 'Obrigatório para perfil ALU/ALUNO.' },
-          situacao_matricula: { type: 'string', enum: ['Regular', 'Irregular'], description: 'Obrigatório para perfil ALU/ALUNO.' },
         },
         required: ['nome', 'email', 'senha_hash', 'perfil', 'ativo'],
       },
@@ -89,10 +86,10 @@ export const openApiSpec = {
           id: { type: 'integer', example: 1 },
           usuario_id: { type: 'integer', example: 5 },
           matricula: { type: 'string', maxLength: 50, example: '2026000123' },
-          curso_id: { type: 'integer', example: 1 },
+          curso_id: { type: 'integer', nullable: true, example: 1 },
           situacao_matricula: { type: 'string', enum: ['Regular', 'Irregular'] },
           usuario: { $ref: '#/components/schemas/Usuario' },
-          curso: { $ref: '#/components/schemas/Curso' },
+          curso: { allOf: [{ $ref: '#/components/schemas/Curso' }], nullable: true },
         },
         required: ['id', 'usuario_id', 'matricula', 'curso_id', 'situacao_matricula'],
       },
@@ -100,11 +97,11 @@ export const openApiSpec = {
         type: 'object',
         properties: {
           usuario_id: { type: 'integer', minimum: 1 },
-          matricula: { type: 'string', maxLength: 50 },
-          curso_id: { type: 'integer', minimum: 1 },
-          situacao_matricula: { type: 'string', enum: ['Regular', 'Irregular'] },
+          matricula: { type: 'string', maxLength: 50, description: 'Opcional; se omitida, o backend gera uma matrícula aleatória.' },
+          curso_id: { type: 'integer', minimum: 1, nullable: true, description: 'Opcional; sem curso, a matrícula será considerada irregular.' },
+          situacao_matricula: { type: 'string', enum: ['Regular', 'Irregular'], description: 'Opcional; sem curso, será Irregular; com curso e omitida, será Regular.' },
         },
-        required: ['usuario_id', 'matricula', 'curso_id', 'situacao_matricula'],
+        required: ['usuario_id'],
       },
       Concedente: {
         type: 'object',
@@ -356,7 +353,7 @@ export const openApiSpec = {
     '/api/alunos/{id}': {
       parameters: [{ $ref: '#/components/parameters/id' }],
       get: {
-        tags: ['Alunos'], summary: 'Buscar aluno com usuário e curso', security: [{ bearerAuth: [] }],
+        tags: ['Alunos'], summary: 'Buscar aluno com usuário e curso (quando vinculado)', security: [{ bearerAuth: [] }],
         responses: {
           '200': { description: 'Aluno encontrado com relacionamentos.' }, '400': { description: 'ID inválido.' },
           '401': { description: 'Token ausente ou inválido.' }, '403': { description: 'Perfil sem permissão.' },
@@ -368,7 +365,7 @@ export const openApiSpec = {
         requestBody: { required: true, content: { 'application/json': { schema: {
           type: 'object', properties: {
             matricula: { type: 'string', maxLength: 50 },
-            curso_id: { type: 'integer', minimum: 1 },
+            curso_id: { type: 'integer', minimum: 1, nullable: true, description: 'Pode ser null; nesse caso, a matrícula será definida como irregular.' },
             situacao_matricula: { type: 'string', enum: ['Regular', 'Irregular'] },
           }, minProperties: 1,
         } } } },

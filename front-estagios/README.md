@@ -12,6 +12,14 @@ ng serve
 
 Once the server is running, open your browser and navigate to `http://localhost:4200/`. The application will automatically reload whenever you modify any of the source files.
 
+## Integração com a API
+
+O frontend usa `http://localhost:3000/api` por padrão, configurado em `src/environments/environment.ts`. Inicie o backend na porta 3000 e aplique as migrations antes de entrar. O backend aceita a origem `http://localhost:4200` por padrão; ajuste `FRONTEND_ORIGIN` no ambiente do backend se o frontend for servido em outra origem.
+
+Entre com uma conta cadastrada na API. Administradores e Secretaria têm acesso aos cadastros de usuários, alunos, cursos e concedentes; alunos acessam o fluxo de solicitações próprias. Ao cadastrar um usuário com perfil Aluno, o formulário não solicita matrícula ou situação: o backend gera a matrícula e define a situação como irregular quando não há curso. O curso é opcional. O frontend cria a conta e, em seguida, cadastra o aluno vinculado. Se a segunda operação falhar, a tela informa que a conta já foi criada para permitir concluir o vínculo na área Alunos.
+
+Na abertura de uma solicitação, o aluno pode cadastrar uma nova concedente no próprio formulário ou selecionar uma concedente existente. A API atual de solicitações oferece criação, anexação de TCE/PAE, envio e consulta — não edição ou exclusão. Falhas nas requisições HTTP são registradas no console do navegador e também apresentadas na interface.
+
 ## Code scaffolding
 
 Angular CLI includes powerful code scaffolding tools. To generate a new component, run:

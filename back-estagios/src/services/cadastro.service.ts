@@ -1,3 +1,4 @@
+import { randomUUID } from 'node:crypto'
 import { AlunoModel } from '../models/Aluno.js'
 import { ConcedenteModel } from '../models/Concedente.js'
 import { CursoModel } from '../models/Curso.js'
@@ -40,11 +41,19 @@ export const alunoService = {
       CursoModel,
     ],
   }),
-  criar: (dados: AlunoCreate) => AlunoModel.create(dados),
+  criar: (dados: AlunoCreate) => AlunoModel.create({
+    ...dados,
+    matricula: dados.matricula ?? `EST-${randomUUID()}`,
+    situacao_matricula: dados.curso_id === null ? 'Irregular' : dados.situacao_matricula,
+  }),
   atualizar: async (id: number, dados: AlunoUpdate) => {
     const aluno = await AlunoModel.findByPk(id)
     if (!aluno) return null
-    await aluno.update(dados)
+    const cursoId = dados.curso_id === undefined ? aluno.curso_id : dados.curso_id
+    const dadosAtualizados = cursoId === null
+      ? { ...dados, situacao_matricula: 'Irregular' as const }
+      : {...dados, situacao_matricula:'Regular' as const}
+    await aluno.update(dadosAtualizados)
     return aluno
   },
   excluir: async (id: number) => {
