@@ -56,13 +56,32 @@ async function criarSolicitacao(usuarioId = usuarioRegularId): Promise<number> {
   return body.id
 }
 
-async function anexarDocumento(solicitacaoId: number, tipo: 'TCE' | 'PAE'): Promise<Response> {
+async function criarSolicitacaoEquivalenciaEquiparacao(
+  usuarioId = usuarioRegularId,
+  modalidade: 'Equivalência Profissional' | 'Equiparação Acadêmica' = 'Equivalência Profissional',
+): Promise<Response> {
+  return fetch(`${baseUrl}/api/solicitacoes/equivalencia-equiparacao`, {
+    method: 'POST',
+    headers: headers(usuarioId),
+    body: JSON.stringify({
+      modalidade,
+      descricao_atividade: 'Atividade profissional de desenvolvimento de sistemas.',
+      carga_horaria_solicitada: 120,
+    }),
+  })
+}
+
+async function anexarDocumento(
+  solicitacaoId: number,
+  tipo: 'TCE' | 'PAE' | 'COMPROVANTE_VINCULO' | 'DESCRICAO_TECNICA' | 'RELATORIO_ORIENTADOR' | 'OUTRO',
+  usuarioId = usuarioRegularId,
+): Promise<Response> {
   const form = new FormData()
   form.append('tipo', tipo)
   form.append('arquivo', new Blob([`%PDF-1.7 ${tipo}`], { type: 'application/pdf' }), `${tipo}.pdf`)
   return fetch(`${baseUrl}/api/solicitacoes/${solicitacaoId}/documentos`, {
     method: 'POST',
-    headers: { authorization: `Bearer ${token(usuarioRegularId)}` },
+    headers: { authorization: `Bearer ${token(usuarioId)}` },
     body: form,
   })
 }
@@ -296,5 +315,102 @@ describe('solicitações de estágio regular', () => {
     })
 
     expect(response.status).toBe(403)
+  })
+
+  it('bloqueia equiparação acadêmica quando o PPC não permite', async () => {
+    const response = await criarSolicitacaoEquivalenciaEquiparacao(
+      usuarioRegularId,
+      'Equiparação Acadêmica',
+    )
+
+    expect(response.status).toBe(422)
+    expect((await response.json()).erro).toMatch(/PPC.*não contempla equiparação acadêmica/i)
+    expect(await SolicitacaoModel.count()).toBe(0)
+  })
+
+  it('cria rascunho de equivalência profissional com descrição e carga horária', async () => {
+    const response = await criarSolicitacaoEquivalenciaEquiparacao()
+    const body = await response.json() as {
+      modalidade: string
+      status: string
+      concedente_id: number | null
+      responsavel_seguro: string | null
+      descricao_atividade: string
+      carga_horaria_solicitada: number
+    }
+
+    expect(response.status).toBe(201)
+    expect(body).toMatchObject({
+      modalidade: 'Equivalência Profissional',
+      status: 'Rascunho',
+      concedente_id: null,
+      responsavel_seguro: null,
+      descricao_atividade: 'Atividade profissional de desenvolvimento de sistemas.',
+      carga_horaria_solicitada: 120,
+    })
+  })
+
+  it('rejeita upload não PDF para solicitação de equivalência', async () => {
+    const solicitacaoResponse = await criarSolicitacaoEquivalenciaEquiparacao()
+    const solicitacao = await solicitacaoResponse.json() as { id: number }
+    const form = new FormData()
+    form.append('tipo', 'COMPROVANTE_VINCULO')
+    form.append('arquivo', new Blob(['arquivo de texto'], { type: 'application/pdf' }), 'comprovante.pdf')
+    const response = await fetch(`${baseUrl}/api/solicitacoes/${solicitacao.id}/documentos`, {
+      method: 'POST',
+      headers: { authorization: `Bearer ${token(usuarioRegularId)}` },
+      body: form,
+    })
+
+    expect(response.status).toBe(400)
+    expect((await response.json()).erro).toMatch(/PDF/)
+    expect(await DocumentoModel.count()).toBe(0)
+  })
+
+  it('bloqueia o envio de equivalência sem documento comprobatório', async () => {
+    const solicitacaoResponse = await criarSolicitacaoEquivalenciaEquiparacao()
+    const solicitacao = await solicitacaoResponse.json() as { id: number }
+    const response = await fetch(`${baseUrl}/api/solicitacoes/${solicitacao.id}/enviar`, {
+      method: 'POST',
+      headers: { authorization: `Bearer ${token(usuarioRegularId)}` },
+    })
+
+    expect(response.status).toBe(422)
+    expect((await response.json()).erro).toMatch(/documento comprobatório/i)
+    expect((await SolicitacaoModel.findByPk(solicitacao.id))?.status).toBe('Rascunho')
+  })
+
+  it('envia equivalência com comprovante e registra a auditoria', async () => {
+    const solicitacaoResponse = await criarSolicitacaoEquivalenciaEquiparacao()
+    const solicitacao = await solicitacaoResponse.json() as { id: number }
+    expect((await anexarDocumento(solicitacao.id, 'COMPROVANTE_VINCULO')).status).toBe(201)
+    const response = await fetch(`${baseUrl}/api/solicitacoes/${solicitacao.id}/enviar`, {
+      method: 'POST',
+      headers: { authorization: `Bearer ${token(usuarioRegularId)}` },
+    })
+    const detalheResponse = await fetch(`${baseUrl}/api/solicitacoes/${solicitacao.id}`, {
+      headers: { authorization: `Bearer ${token(usuarioRegularId)}` },
+    })
+    const detalhe = await detalheResponse.json() as {
+      status: string
+      documentos: Array<{ tipo: string }>
+      historico_status: Array<{ status_anterior: string | null; status_novo: string }>
+    }
+
+    expect(response.status).toBe(200)
+    expect(detalhe.status).toBe('Em conferência')
+    expect(detalhe.documentos.map(({ tipo }) => tipo)).toEqual(['COMPROVANTE_VINCULO'])
+    expect(detalhe.historico_status.map(({ status_anterior, status_novo }) => [status_anterior, status_novo]))
+      .toEqual([[null, 'Rascunho'], ['Rascunho', 'Enviado'], ['Enviado', 'Em conferência']])
+  })
+
+  it('nega upload quando a solicitação pertence a outro aluno', async () => {
+    const solicitacaoResponse = await criarSolicitacaoEquivalenciaEquiparacao(usuarioOutroId)
+    const solicitacao = await solicitacaoResponse.json() as { id: number }
+    const response = await anexarDocumento(solicitacao.id, 'COMPROVANTE_VINCULO', usuarioRegularId)
+
+    expect(response.status).toBe(403)
+    expect(await DocumentoModel.count()).toBe(0)
+    expect(readdirSync(join(diretorioTemporario, 'uploads'))).toHaveLength(0)
   })
 })

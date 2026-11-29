@@ -5,9 +5,24 @@ export const criarSolicitacaoSchema = z.object({
   responsavel_seguro: z.enum(['Concedente', 'Instituição']),
 }).strict()
 
+export const criarSolicitacaoEquivalenciaEquiparacaoSchema = z.object({
+  modalidade: z.enum(['Equivalência Profissional', 'Equiparação Acadêmica']),
+  descricao_atividade: z.string().trim().min(1).max(5000),
+  carga_horaria_solicitada: z.number().int().positive(),
+}).strict()
+
 export const enviarDocumentoSchema = z.object({
-  tipo: z.enum(['TCE', 'PAE']),
+  tipo: z.enum([
+    'TCE',
+    'PAE',
+    'COMPROVANTE_VINCULO',
+    'DESCRICAO_TECNICA',
+    'RELATORIO_ORIENTADOR',
+    'OUTRO',
+  ]),
 }).strict()
 
 export type CriarSolicitacao = z.infer<typeof criarSolicitacaoSchema>
+export type CriarSolicitacaoEquivalenciaEquiparacao =
+  z.infer<typeof criarSolicitacaoEquivalenciaEquiparacaoSchema>
 export type TipoDocumento = z.infer<typeof enviarDocumentoSchema>['tipo']

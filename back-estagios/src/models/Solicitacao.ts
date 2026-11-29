@@ -49,17 +49,25 @@ export class SolicitacaoModel extends Model {
   @Column(DataType.STRING(50))
   declare status: string
 
-  @AllowNull(false)
+  @AllowNull(true)
   @ForeignKey(() => ConcedenteModel)
   @Column(DataType.INTEGER)
-  declare concedente_id: number
+  declare concedente_id: number | null
 
   @BelongsTo(() => ConcedenteModel, 'concedente_id')
   declare concedente?: ConcedenteModel
 
-  @AllowNull(false)
+  @AllowNull(true)
   @Column(DataType.STRING(50))
-  declare responsavel_seguro: string
+  declare responsavel_seguro: string | null
+
+  @AllowNull(true)
+  @Column(DataType.TEXT)
+  declare descricao_atividade: string | null
+
+  @AllowNull(true)
+  @Column(DataType.INTEGER)
+  declare carga_horaria_solicitada: number | null
 
   @AllowNull(false)
   @Column(DataType.DATE)

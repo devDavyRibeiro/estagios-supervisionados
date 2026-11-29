@@ -1,6 +1,10 @@
 import type { Request, Response } from 'express'
 import { solicitacaoService } from '../services/solicitacao.service.js'
-import type { CriarSolicitacao, TipoDocumento } from '../schemas/solicitacao.schema.js'
+import type {
+  CriarSolicitacao,
+  CriarSolicitacaoEquivalenciaEquiparacao,
+  TipoDocumento,
+} from '../schemas/solicitacao.schema.js'
 import { SolicitacaoError } from '../utils/solicitacao-error.js'
 import { removerArquivoUpload } from '../utils/upload-file.js'
 
@@ -27,6 +31,18 @@ export async function criarSolicitacao(req: Request, res: Response): Promise<voi
   const usuario = res.locals.usuarioAutenticado as { id: number }
   try {
     res.status(201).json(await solicitacaoService.criar(usuario.id, req.body as CriarSolicitacao))
+  } catch (error) {
+    responderErroSolicitacao(res, error, 'Não foi possível criar a solicitação.')
+  }
+}
+
+export async function criarSolicitacaoEquivalenciaEquiparacao(req: Request, res: Response): Promise<void> {
+  const usuario = res.locals.usuarioAutenticado as { id: number }
+  try {
+    res.status(201).json(await solicitacaoService.criarEquivalenciaEquiparacao(
+      usuario.id,
+      req.body as CriarSolicitacaoEquivalenciaEquiparacao,
+    ))
   } catch (error) {
     responderErroSolicitacao(res, error, 'Não foi possível criar a solicitação.')
   }

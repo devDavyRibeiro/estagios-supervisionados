@@ -448,6 +448,37 @@ export const openApiSpec = {
                 required: ['concedente_id', 'responsavel_seguro'],
               },
             },
+            '/api/solicitacoes/equivalencia-equiparacao': {
+              post: {
+                tags: ['Solicitações'],
+                summary: 'Criar rascunho de equivalência profissional ou equiparação acadêmica',
+                description: 'Valida matrícula regular; para equiparação acadêmica, também verifica a permissão do PPC do curso.',
+                security: [{ bearerAuth: [] }],
+                requestBody: {
+                  required: true,
+                  content: {
+                    'application/json': {
+                      schema: {
+                        type: 'object',
+                        properties: {
+                          modalidade: { type: 'string', enum: ['Equivalência Profissional', 'Equiparação Acadêmica'] },
+                          descricao_atividade: { type: 'string', minLength: 1, maxLength: 5000 },
+                          carga_horaria_solicitada: { type: 'integer', minimum: 1 },
+                        },
+                        required: ['modalidade', 'descricao_atividade', 'carga_horaria_solicitada'],
+                      },
+                    },
+                  },
+                },
+                responses: {
+                  '201': { description: 'Solicitação criada no estado Rascunho.' },
+                  '400': { description: 'Dados inválidos.' },
+                  '401': { description: 'Token ausente ou inválido.' },
+                  '403': { description: 'Perfil sem permissão ou usuário sem cadastro de aluno.' },
+                  '422': { description: 'Matrícula irregular ou PPC sem permissão para equiparação acadêmica.' },
+                },
+              },
+            },
           },
         },
         responses: {
@@ -490,7 +521,7 @@ export const openApiSpec = {
       parameters: [{ $ref: '#/components/parameters/id' }],
       post: {
         tags: ['Solicitações'],
-        summary: 'Anexar TCE ou PAE em PDF',
+        summary: 'Anexar documento PDF à solicitação',
         description: 'Aceita um arquivo PDF de até 5 MB por requisição, somente em Rascunho ou Aguardando correção.',
         security: [{ bearerAuth: [] }],
         requestBody: {
@@ -500,7 +531,10 @@ export const openApiSpec = {
               schema: {
                 type: 'object',
                 properties: {
-                  tipo: { type: 'string', enum: ['TCE', 'PAE'] },
+                  tipo: {
+                    type: 'string',
+                    enum: ['TCE', 'PAE', 'COMPROVANTE_VINCULO', 'DESCRICAO_TECNICA', 'RELATORIO_ORIENTADOR', 'OUTRO'],
+                  },
                   arquivo: { type: 'string', format: 'binary' },
                 },
                 required: ['tipo', 'arquivo'],
@@ -532,7 +566,7 @@ export const openApiSpec = {
           '403': { description: 'Solicitação pertence a outro aluno.' },
           '404': { description: 'Solicitação não encontrada.' },
           '409': { description: 'Status não permite o envio.' },
-          '422': { description: 'É obrigatório anexar TCE e PAE.' },
+          '422': { description: 'Anexos obrigatórios ausentes para a modalidade da solicitação.' },
         },
       },
     },

@@ -3,6 +3,7 @@ import {
   anexarDocumento,
   buscarMinhaSolicitacao,
   criarSolicitacao,
+  criarSolicitacaoEquivalenciaEquiparacao,
   enviarSolicitacao,
   listarMinhasSolicitacoes,
 } from '../controllers/solicitacao.controller.js'
@@ -10,11 +11,19 @@ import { autenticarJWT, autorizarPerfis } from '../middlewares/auth.middleware.j
 import { validarSchema } from '../middlewares/validar-schema.middleware.js'
 import { receberDocumento } from '../middlewares/upload-documento.middleware.js'
 import { validarIdSolicitacao, validarTitularidadeUpload } from '../middlewares/solicitacao.middleware.js'
-import { criarSolicitacaoSchema } from '../schemas/solicitacao.schema.js'
+import {
+  criarSolicitacaoEquivalenciaEquiparacaoSchema,
+  criarSolicitacaoSchema,
+} from '../schemas/solicitacao.schema.js'
 
 export const solicitacaoRouter = Router()
 solicitacaoRouter.use(autenticarJWT, autorizarPerfis('ALU'))
 solicitacaoRouter.post('/', validarSchema(criarSolicitacaoSchema), criarSolicitacao)
+solicitacaoRouter.post(
+  '/equivalencia-equiparacao',
+  validarSchema(criarSolicitacaoEquivalenciaEquiparacaoSchema),
+  criarSolicitacaoEquivalenciaEquiparacao,
+)
 solicitacaoRouter.post(
   '/:id/documentos',
   validarIdSolicitacao,
