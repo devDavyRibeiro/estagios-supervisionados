@@ -45,6 +45,7 @@ const perfisCadastroPermitidos = new Set([
   'ADMINISTRADOR',
   'SEC',
   'SECRETARIA',
+  'ALU',
 ])
 
 export const autorizarPerfis: (...perfis: string[]) => RequestHandler = (...perfis) => {
@@ -53,9 +54,10 @@ export const autorizarPerfis: (...perfis: string[]) => RequestHandler = (...perf
     const usuario = res.locals.usuarioAutenticado as { perfil?: string } | undefined
     const perfil = usuario?.perfil?.trim().toUpperCase()
     const perfilCadastro = perfil === 'ADMIN' || perfil === 'ADMINISTRADOR' ? 'ADM'
-      : perfil === 'SECRETARIA' ? 'SEC' : perfil
+      : perfil === 'SECRETARIA' ? 'SEC'
+        : perfil === 'ALUNO' ? 'ALU' : perfil
 
-    if (!perfil || !perfisCadastroPermitidos.has(perfil) || !permitidos.has(perfilCadastro ?? '')) {
+    if (!perfil || !perfisCadastroPermitidos.has(perfilCadastro ?? '') || !permitidos.has(perfilCadastro ?? '')) {
       res.status(403).json({ erro: 'Seu perfil não tem permissão para acessar este recurso.' })
       return
     }

@@ -72,6 +72,10 @@ No backend (`back-estagios`), execute `npm run migrate` para criar as tabelas de
 
 O cadastro de aluno exige `usuario_id`, `matricula`, `curso_id` e `situacao_matricula` (`Regular` ou `Irregular`). Ao cadastrar uma conta com perfil `ALU`/`ALUNO`, envie também `matricula`, `curso_id` e `situacao_matricula` no corpo de `POST /api/usuarios`; a conta e o registro de aluno são gravados atomicamente. A consulta de alunos aceita os filtros `curso_id` e `situacao_matricula`. Exclusões são físicas e respeitam as FKs; por isso, um curso vinculado a alunos não pode ser removido.
 
+### 2.5 Solicitação de estágio regular (Card 03)
+
+As rotas abaixo exigem JWT Bearer de perfil `ALU`/`ALUNO`. Crie a solicitação sem arquivos (`POST /api/solicitacoes`) informando `concedente_id` e `responsavel_seguro` (`Concedente` ou `Instituição`); o curso é obtido do cadastro do aluno e matrícula irregular é bloqueada. Anexe TCE e PAE separadamente em `POST /api/solicitacoes/:id/documentos` usando multipart/form-data (`tipo` e `arquivo`): somente PDFs de até 5 MB são aceitos e armazenados no diretório privado configurado por `UPLOAD_DIR` (padrão `private-uploads`). Depois, `POST /api/solicitacoes/:id/enviar` exige ambos os documentos e registra as transições auditáveis para `Em conferência`. `GET /api/solicitacoes/minhas` lista as solicitações do aluno e `GET /api/solicitacoes/:id` retorna detalhes apenas ao titular. Execute `npm run migrate` no backend para criar as tabelas deste fluxo.
+
 ---
 
 ## 3. Product Backlog e Cards de Histórias de Usuário (Método ARO)
@@ -285,13 +289,13 @@ Os cards abaixo estão organizados por **prioridade decrescente** e utilizam a e
 
 ### 4.1 Diagrama de Entidade-Relacionamento (DER Conceitual)
 
-<img width="1431" height="982" alt="der_gestao_estagio" src="https://github.com/user-attachments/assets/482c8c45-a03f-4e07-8d31-723adefc96aa" />
+<img width="1431" height="982" alt="der_gestao_estagio" src="img/der_gestao_estagio.png" />
 
 ---
 
 ### 4.2 Diagrama de Sequência (Workflow do Processo)
 
-<img width="1390" height="3102" alt="sequencia_gestao_estagio" src="https://github.com/user-attachments/assets/1484cdd6-47d0-43ad-8f3f-cac5690f1058" />
+<img width="1390" height="3102" alt="sequencia_gestao_estagio" src="img/sequencia_gestao_estagio.png" />
 
 ---
 

@@ -11,6 +11,7 @@ export const openApiSpec = {
     { name: 'Cursos' },
     { name: 'Alunos' },
     { name: 'Concedentes' },
+    { name: 'Solicitações' },
   ],
   components: {
     securitySchemes: {
@@ -428,6 +429,113 @@ export const openApiSpec = {
           '204': { description: 'Concedente excluída.' }, '400': { description: 'ID inválido.' },
           '401': { description: 'Token ausente ou inválido.' }, '403': { description: 'Perfil sem permissão.' },
           '404': { description: 'Concedente não encontrada.' },
+        },
+      },
+    },
+    '/api/solicitacoes': {
+      post: {
+        tags: ['Solicitações'],
+        summary: 'Criar rascunho de estágio regular',
+        description: 'Disponível para alunos com matrícula regular. O curso é obtido do cadastro do aluno.',
+        security: [{ bearerAuth: [] }],
+        requestBody: {
+          required: true,
+          content: {
+            'application/json': {
+              schema: {
+                type: 'object',
+                properties: {
+                  concedente_id: { type: 'integer', minimum: 1 },
+                  responsavel_seguro: { type: 'string', enum: ['Concedente', 'Instituição'] },
+                },
+                required: ['concedente_id', 'responsavel_seguro'],
+              },
+            },
+          },
+        },
+        responses: {
+          '201': { description: 'Solicitação criada no estado Rascunho.' },
+          '400': { description: 'Dados inválidos ou concedente inexistente.' },
+          '401': { description: 'Token ausente ou inválido.' },
+          '403': { description: 'Perfil sem permissão ou usuário sem cadastro de aluno.' },
+          '422': { description: 'Matrícula irregular.' },
+        },
+      },
+    },
+    '/api/solicitacoes/minhas': {
+      get: {
+        tags: ['Solicitações'],
+        summary: 'Listar solicitações do aluno autenticado',
+        security: [{ bearerAuth: [] }],
+        responses: {
+          '200': { description: 'Lista de solicitações do aluno.' },
+          '401': { description: 'Token ausente ou inválido.' },
+          '403': { description: 'Perfil sem permissão ou usuário sem cadastro de aluno.' },
+        },
+      },
+    },
+    '/api/solicitacoes/{id}': {
+      parameters: [{ $ref: '#/components/parameters/id' }],
+      get: {
+        tags: ['Solicitações'],
+        summary: 'Consultar solicitação, documentos e histórico',
+        security: [{ bearerAuth: [] }],
+        responses: {
+          '200': { description: 'Detalhes da solicitação sem expor o caminho privado dos arquivos.' },
+          '400': { description: 'ID inválido.' },
+          '401': { description: 'Token ausente ou inválido.' },
+          '403': { description: 'Solicitação pertence a outro aluno.' },
+          '404': { description: 'Solicitação não encontrada.' },
+        },
+      },
+    },
+    '/api/solicitacoes/{id}/documentos': {
+      parameters: [{ $ref: '#/components/parameters/id' }],
+      post: {
+        tags: ['Solicitações'],
+        summary: 'Anexar TCE ou PAE em PDF',
+        description: 'Aceita um arquivo PDF de até 5 MB por requisição, somente em Rascunho ou Aguardando correção.',
+        security: [{ bearerAuth: [] }],
+        requestBody: {
+          required: true,
+          content: {
+            'multipart/form-data': {
+              schema: {
+                type: 'object',
+                properties: {
+                  tipo: { type: 'string', enum: ['TCE', 'PAE'] },
+                  arquivo: { type: 'string', format: 'binary' },
+                },
+                required: ['tipo', 'arquivo'],
+              },
+            },
+          },
+        },
+        responses: {
+          '201': { description: 'Documento armazenado de forma privada.' },
+          '400': { description: 'Tipo de documento ou arquivo inválido.' },
+          '401': { description: 'Token ausente ou inválido.' },
+          '403': { description: 'Solicitação pertence a outro aluno.' },
+          '404': { description: 'Solicitação não encontrada.' },
+          '409': { description: 'Status não permite anexar documentos.' },
+          '413': { description: 'Arquivo excede 5 MB.' },
+        },
+      },
+    },
+    '/api/solicitacoes/{id}/enviar': {
+      parameters: [{ $ref: '#/components/parameters/id' }],
+      post: {
+        tags: ['Solicitações'],
+        summary: 'Enviar solicitação para conferência da Secretaria',
+        security: [{ bearerAuth: [] }],
+        responses: {
+          '200': { description: 'Status atualizado para Em conferência com histórico de auditoria.' },
+          '400': { description: 'ID inválido.' },
+          '401': { description: 'Token ausente ou inválido.' },
+          '403': { description: 'Solicitação pertence a outro aluno.' },
+          '404': { description: 'Solicitação não encontrada.' },
+          '409': { description: 'Status não permite o envio.' },
+          '422': { description: 'É obrigatório anexar TCE e PAE.' },
         },
       },
     },
