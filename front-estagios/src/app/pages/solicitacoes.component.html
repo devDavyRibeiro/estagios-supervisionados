@@ -25,7 +25,7 @@
       <span class="step-number">01</span>
     </div>
     <p class="form-intro">O curso será obtido do seu cadastro. A matrícula precisa estar regular para abrir a solicitação.</p>
-    <form class="data-form request-create-form" (ngSubmit)="criar()">
+    <form class="data-form request-create-form" [formGroup]="formulario" (ngSubmit)="criar()">
       <label class="form-field request-modality">
         <span>Modalidade *</span>
         <select [value]="modalidadeNova()" (change)="alterarModalidade($event)">
@@ -36,7 +36,7 @@
       </label>
 
       @if (modalidadeNova() === 'Estágio Regular') {
-        <div class="request-fields" [formGroup]="formulario">
+        <div class="request-fields">
           <div class="data-form">
             <div class="form-field concedente-choice">
               <span>Concedente *</span>

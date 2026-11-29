@@ -182,13 +182,16 @@ describe('workflow rules', () => {
     const fixture = TestBed.createComponent(SolicitacoesComponent)
     fixture.detectChanges()
     const component = fixture.componentInstance
+    component.alternarCriacao()
+    fixture.detectChanges()
     component.formularioConcedente.patchValue({
       razao_social: 'Empresa Exemplo',
       identificador: '00.000.000/0001-00',
       contato: 'contato@example.com',
       situacao_convenio_declarada: 'Ativo',
     })
-    component.criar()
+    const form = fixture.nativeElement.querySelector('.request-create-form') as HTMLFormElement
+    form.dispatchEvent(new Event('submit', { bubbles: true, cancelable: true }))
 
     expect(api.post).toHaveBeenNthCalledWith(1, '/concedentes', {
       razao_social: 'Empresa Exemplo',
@@ -200,6 +203,46 @@ describe('workflow rules', () => {
       concedente_id: 12,
       responsavel_seguro: 'Concedente',
     })
+    fixture.destroy()
+  })
+
+  it('submits the selected solicitation from its action button', async () => {
+    const detalhe = {
+      id: 13,
+      modalidade: 'Estágio Regular',
+      status: 'Rascunho',
+      concedente_id: 12,
+      responsavel_seguro: 'Concedente',
+      descricao_atividade: null,
+      carga_horaria_solicitada: null,
+      criada_em: '2026-11-29T00:00:00.000Z',
+      enviada_em: null,
+      documentos: [
+        { id: 1, tipo: 'TCE', nome_arquivo: 'tce.pdf', data_envio: '2026-11-29T00:00:00.000Z' },
+        { id: 2, tipo: 'PAE', nome_arquivo: 'pae.pdf', data_envio: '2026-11-29T00:00:00.000Z' },
+      ],
+      historico_status: [],
+    }
+    const api = criarApiMock({ '/solicitacoes/13': detalhe })
+    await TestBed.configureTestingModule({
+      imports: [SolicitacoesComponent],
+      providers: [
+        provideRouter([]),
+        { provide: ApiService, useValue: api },
+      ],
+    }).compileComponents()
+
+    const fixture = TestBed.createComponent(SolicitacoesComponent)
+    fixture.detectChanges()
+    fixture.componentInstance.selecionar(13)
+    fixture.detectChanges()
+    const botoes = Array.from(fixture.nativeElement.querySelectorAll('button')) as HTMLButtonElement[]
+    const botaoEnviar = botoes.find((botao) => botao.textContent?.includes('Enviar à Secretaria'))
+
+    expect(botaoEnviar?.disabled).toBe(false)
+    botaoEnviar?.click()
+
+    expect(api.post).toHaveBeenCalledWith('/solicitacoes/13/enviar', {})
     fixture.destroy()
   })
 
@@ -287,7 +330,7 @@ describe('workflow rules', () => {
   })
 })
 
-function criarApiMock(registros: Record<string, unknown[]> = {}) {
+function criarApiMock(registros: Record<string, unknown> = {}) {
   return {
     get: vi.fn((path: string) => {
       if (path === '/cursos') {
