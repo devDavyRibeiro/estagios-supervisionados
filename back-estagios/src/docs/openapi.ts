@@ -444,6 +444,127 @@ export const openApiSpec = {
         },
       },
     },
+    '/api/solicitacoes/fila-conferencia': {
+      get: {
+        tags: ['Solicitações'],
+        summary: 'Listar solicitações aguardando conferência documental',
+        security: [{ bearerAuth: [] }],
+        responses: {
+          '200': { description: 'Fila de solicitações em conferência com dados resumidos do aluno e curso.' },
+          '401': { description: 'Token ausente ou inválido.' },
+          '403': { description: 'Apenas a Secretaria pode consultar a fila.' },
+        },
+      },
+    },
+    '/api/solicitacoes/{id}/documentos-conferencia': {
+      parameters: [{ $ref: '#/components/parameters/id' }],
+      get: {
+        tags: ['Solicitações'],
+        summary: 'Listar documentos e links seguros para conferência',
+        security: [{ bearerAuth: [] }],
+        responses: {
+          '200': { description: 'Documentos da solicitação com URLs protegidas para visualização.' },
+          '401': { description: 'Token ausente ou inválido.' },
+          '403': { description: 'Apenas a Secretaria pode visualizar documentos de conferência.' },
+          '404': { description: 'Solicitação não encontrada.' },
+          '409': { description: 'A solicitação não está em conferência.' },
+        },
+      },
+    },
+    '/api/solicitacoes/{id}/documentos/{documentoId}/arquivo': {
+      parameters: [
+        { $ref: '#/components/parameters/id' },
+        {
+          name: 'documentoId',
+          in: 'path',
+          required: true,
+          schema: { type: 'integer', minimum: 1 },
+        },
+      ],
+      get: {
+        tags: ['Solicitações'],
+        summary: 'Visualizar PDF anexado para conferência',
+        security: [{ bearerAuth: [] }],
+        responses: {
+          '200': { description: 'Arquivo PDF transmitido de forma autenticada.', content: { 'application/pdf': { schema: { type: 'string', format: 'binary' } } } },
+          '400': { description: 'ID inválido.' },
+          '401': { description: 'Token ausente ou inválido.' },
+          '403': { description: 'Apenas a Secretaria pode visualizar documentos de conferência.' },
+          '404': { description: 'Documento ou arquivo não encontrado.' },
+        },
+      },
+    },
+    '/api/solicitacoes/{id}/encaminhar-analise': {
+      parameters: [{ $ref: '#/components/parameters/id' }],
+      post: {
+        tags: ['Solicitações'],
+        summary: 'Encaminhar solicitação para análise acadêmica',
+        security: [{ bearerAuth: [] }],
+        responses: {
+          '200': { description: 'Solicitação encaminhada com registro de auditoria.' },
+          '401': { description: 'Token ausente ou inválido.' },
+          '403': { description: 'Apenas a Secretaria pode triar solicitações.' },
+          '404': { description: 'Solicitação não encontrada.' },
+          '409': { description: 'A solicitação não está em conferência.' },
+        },
+      },
+    },
+    '/api/solicitacoes/{id}/devolver': {
+      parameters: [{ $ref: '#/components/parameters/id' }],
+      post: {
+        tags: ['Solicitações'],
+        summary: 'Devolver solicitação para correção',
+        security: [{ bearerAuth: [] }],
+        requestBody: {
+          required: true,
+          content: {
+            'application/json': {
+              schema: {
+                type: 'object',
+                properties: { motivo: { type: 'string', minLength: 5, maxLength: 2000 } },
+                required: ['motivo'],
+              },
+            },
+          },
+        },
+        responses: {
+          '200': { description: 'Solicitação devolvida com justificativa registrada na auditoria.' },
+          '400': { description: 'Motivo obrigatório ou inválido.' },
+          '401': { description: 'Token ausente ou inválido.' },
+          '403': { description: 'Apenas a Secretaria pode triar solicitações.' },
+          '404': { description: 'Solicitação não encontrada.' },
+          '409': { description: 'A solicitação não está em conferência.' },
+        },
+      },
+    },
+    '/api/solicitacoes/{id}/indeferir-administrativo': {
+      parameters: [{ $ref: '#/components/parameters/id' }],
+      post: {
+        tags: ['Solicitações'],
+        summary: 'Indeferir solicitação administrativamente',
+        security: [{ bearerAuth: [] }],
+        requestBody: {
+          required: true,
+          content: {
+            'application/json': {
+              schema: {
+                type: 'object',
+                properties: { motivo: { type: 'string', minLength: 5, maxLength: 2000 } },
+                required: ['motivo'],
+              },
+            },
+          },
+        },
+        responses: {
+          '200': { description: 'Solicitação indeferida com justificativa registrada na auditoria.' },
+          '400': { description: 'Motivo obrigatório ou inválido.' },
+          '401': { description: 'Token ausente ou inválido.' },
+          '403': { description: 'Apenas a Secretaria pode triar solicitações.' },
+          '404': { description: 'Solicitação não encontrada.' },
+          '409': { description: 'A solicitação não está em conferência.' },
+        },
+      },
+    },
     '/api/solicitacoes': {
       post: {
         tags: ['Solicitações'],
@@ -511,7 +632,7 @@ export const openApiSpec = {
         summary: 'Listar solicitações do aluno autenticado',
         security: [{ bearerAuth: [] }],
         responses: {
-          '200': { description: 'Lista de solicitações do aluno.' },
+          '200': { description: 'Lista de solicitações do aluno, incluindo o motivo da última devolução quando houver pendência.' },
           '401': { description: 'Token ausente ou inválido.' },
           '403': { description: 'Perfil sem permissão ou usuário sem cadastro de aluno.' },
         },
@@ -529,6 +650,74 @@ export const openApiSpec = {
           '401': { description: 'Token ausente ou inválido.' },
           '403': { description: 'Solicitação pertence a outro aluno.' },
           '404': { description: 'Solicitação não encontrada.' },
+        },
+      },
+    },
+    '/api/solicitacoes/{id}/pendencias': {
+      parameters: [{ $ref: '#/components/parameters/id' }],
+      get: {
+        tags: ['Solicitações'],
+        summary: 'Consultar pendências de uma solicitação do aluno',
+        description: 'Retorna documentos anteriores e a justificativa mais recente de devolução sem expor caminhos privados.',
+        security: [{ bearerAuth: [] }],
+        responses: {
+          '200': { description: 'Dados da solicitação aguardando correção.' },
+          '401': { description: 'Token ausente ou inválido.' },
+          '403': { description: 'Solicitação pertence a outro aluno.' },
+          '404': { description: 'Solicitação não encontrada.' },
+          '422': { description: 'Solicitação não está aguardando correção.' },
+        },
+      },
+    },
+    '/api/solicitacoes/{id}/documentos-correcao': {
+      parameters: [{ $ref: '#/components/parameters/id' }],
+      post: {
+        tags: ['Solicitações'],
+        summary: 'Anexar nova versão de um documento corrigido',
+        description: 'Aceita PDF de até 5 MB somente quando a solicitação pertence ao aluno autenticado e está aguardando correção. Mantém versões anteriores.',
+        security: [{ bearerAuth: [] }],
+        requestBody: {
+          required: true,
+          content: {
+            'multipart/form-data': {
+              schema: {
+                type: 'object',
+                properties: {
+                  tipo: {
+                    type: 'string',
+                    enum: ['TCE', 'PAE', 'COMPROVANTE_VINCULO', 'DESCRICAO_TECNICA', 'RELATORIO_ORIENTADOR', 'OUTRO'],
+                  },
+                  arquivo: { type: 'string', format: 'binary' },
+                },
+                required: ['tipo', 'arquivo'],
+              },
+            },
+          },
+        },
+        responses: {
+          '201': { description: 'Nova versão registrada sem apagar as anteriores.' },
+          '400': { description: 'Tipo de documento ou arquivo inválido.' },
+          '401': { description: 'Token ausente ou inválido.' },
+          '403': { description: 'Solicitação pertence a outro aluno.' },
+          '404': { description: 'Solicitação não encontrada.' },
+          '413': { description: 'Arquivo excede 5 MB.' },
+          '422': { description: 'Solicitação não está aguardando correção.' },
+        },
+      },
+    },
+    '/api/solicitacoes/{id}/reenviar': {
+      parameters: [{ $ref: '#/components/parameters/id' }],
+      post: {
+        tags: ['Solicitações'],
+        summary: 'Reenviar solicitação corrigida para conferência',
+        description: 'Exige os documentos obrigatórios da modalidade e grava status, data de envio e auditoria atomicamente.',
+        security: [{ bearerAuth: [] }],
+        responses: {
+          '200': { description: 'Status atualizado para Em conferência com histórico de auditoria.' },
+          '401': { description: 'Token ausente ou inválido.' },
+          '403': { description: 'Solicitação pertence a outro aluno.' },
+          '404': { description: 'Solicitação não encontrada.' },
+          '422': { description: 'Status não permite reenvio ou faltam documentos obrigatórios.' },
         },
       },
     },

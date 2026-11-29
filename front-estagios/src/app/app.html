@@ -12,6 +12,13 @@
           <span class="nav-icon">⌂</span><span>Painel</span>
         </a>
 
+        @if (auth.isSecretaria()) {
+          <span class="nav-caption nav-caption-spaced">SECRETARIA</span>
+          <a routerLink="/triagem" routerLinkActive="active" (click)="fecharMenu()">
+            <span class="nav-icon">✓</span><span>Fila de conferência</span><span class="nav-chevron">›</span>
+          </a>
+        }
+
         @if (auth.isGestor()) {
           <span class="nav-caption nav-caption-spaced">GESTÃO</span>
           <a routerLink="/cadastros/usuarios" routerLinkActive="active" (click)="fecharMenu()">

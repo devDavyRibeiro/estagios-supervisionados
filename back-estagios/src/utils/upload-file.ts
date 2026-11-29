@@ -1,4 +1,7 @@
+import { resolve } from 'node:path'
 import { unlink } from 'node:fs/promises'
+
+export const diretorioUploadPrivado = resolve(process.env.UPLOAD_DIR ?? 'private-uploads')
 
 export async function removerArquivoUpload(caminho: string): Promise<void> {
   try {

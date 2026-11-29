@@ -3,6 +3,7 @@ import { solicitacaoService } from '../services/solicitacao.service.js'
 import type {
   CriarSolicitacao,
   CriarSolicitacaoEquivalenciaEquiparacao,
+  MotivoTriagem,
   TipoDocumento,
 } from '../schemas/solicitacao.schema.js'
 import { SolicitacaoError } from '../utils/solicitacao-error.js'
@@ -70,6 +71,28 @@ export async function anexarDocumento(req: Request, res: Response): Promise<void
   }
 }
 
+export async function anexarDocumentoCorrecao(req: Request, res: Response): Promise<void> {
+  const { usuarioId, solicitacaoId } = contexto(req, res)
+  if (!req.file) {
+    res.status(400).json({ erro: 'O arquivo do documento é obrigatório.' })
+    return
+  }
+
+  try {
+    const documento = await solicitacaoService.adicionarDocumentoCorrecao(
+      solicitacaoId,
+      usuarioId,
+      (req.body as { tipo: TipoDocumento }).tipo,
+      req.file.originalname,
+      req.file.path,
+    )
+    res.status(201).json(documento)
+  } catch (error) {
+    await removerArquivoUpload(req.file.path)
+    responderErroSolicitacao(res, error, 'Não foi possível anexar o documento corrigido.')
+  }
+}
+
 export async function enviarSolicitacao(req: Request, res: Response): Promise<void> {
   const { usuarioId, solicitacaoId } = contexto(req, res)
   try {
@@ -94,5 +117,103 @@ export async function buscarMinhaSolicitacao(req: Request, res: Response): Promi
     res.status(200).json(await solicitacaoService.buscarMinha(solicitacaoId, usuarioId))
   } catch (error) {
     responderErroSolicitacao(res, error, 'Não foi possível consultar a solicitação.')
+  }
+}
+
+export async function buscarPendencias(req: Request, res: Response): Promise<void> {
+  const { usuarioId, solicitacaoId } = contexto(req, res)
+  try {
+    res.status(200).json(await solicitacaoService.buscarPendencias(solicitacaoId, usuarioId))
+  } catch (error) {
+    responderErroSolicitacao(res, error, 'Não foi possível consultar as pendências da solicitação.')
+  }
+}
+
+export async function reenviarSolicitacao(req: Request, res: Response): Promise<void> {
+  const { usuarioId, solicitacaoId } = contexto(req, res)
+  try {
+    res.status(200).json(await solicitacaoService.reenviar(solicitacaoId, usuarioId))
+  } catch (error) {
+    responderErroSolicitacao(res, error, 'Não foi possível reenviar a solicitação para conferência.')
+  }
+}
+
+export async function listarFilaConferencia(_req: Request, res: Response): Promise<void> {
+  try {
+    res.status(200).json(await solicitacaoService.listarFilaConferencia())
+  } catch (error) {
+    responderErroSolicitacao(res, error, 'Não foi possível carregar a fila de conferência.')
+  }
+}
+
+export async function listarDocumentosConferencia(_req: Request, res: Response): Promise<void> {
+  const solicitacaoId = res.locals.solicitacaoId as number
+  try {
+    res.status(200).json(await solicitacaoService.listarDocumentosConferencia(solicitacaoId))
+  } catch (error) {
+    responderErroSolicitacao(res, error, 'Não foi possível carregar os documentos da solicitação.')
+  }
+}
+
+export async function visualizarDocumentoConferencia(_req: Request, res: Response): Promise<void> {
+  const solicitacaoId = res.locals.solicitacaoId as number
+  const documentoId = res.locals.documentoId as number
+  try {
+    const arquivo = await solicitacaoService.buscarArquivoConferencia(solicitacaoId, documentoId)
+    res.type('application/pdf')
+    res.setHeader('Content-Disposition', `inline; filename*=UTF-8''${encodeURIComponent(arquivo.nome)}`)
+    res.sendFile(arquivo.caminho, (error) => {
+      if (!error) return
+      if (res.headersSent) {
+        console.error('Falha ao transmitir documento para conferência.', error)
+        return
+      }
+
+      const status = 'code' in error && error.code === 'ENOENT' ? 404 : 500
+      console.error('Falha ao transmitir documento para conferência.', error)
+      res.status(status).json({
+        erro: status === 404 ? 'O arquivo do documento não foi encontrado.' : 'Não foi possível transmitir o documento.',
+      })
+    })
+  } catch (error) {
+    responderErroSolicitacao(res, error, 'Não foi possível abrir o documento para conferência.')
+  }
+}
+
+export async function encaminharSolicitacaoParaAnalise(_req: Request, res: Response): Promise<void> {
+  const solicitacaoId = res.locals.solicitacaoId as number
+  const usuario = res.locals.usuarioAutenticado as { id: number }
+  try {
+    res.status(200).json(await solicitacaoService.encaminharParaAnalise(solicitacaoId, usuario.id))
+  } catch (error) {
+    responderErroSolicitacao(res, error, 'Não foi possível encaminhar a solicitação para análise acadêmica.')
+  }
+}
+
+export async function devolverSolicitacaoParaCorrecao(req: Request, res: Response): Promise<void> {
+  const solicitacaoId = res.locals.solicitacaoId as number
+  const usuario = res.locals.usuarioAutenticado as { id: number }
+  try {
+    res.status(200).json(await solicitacaoService.devolverParaCorrecao(
+      solicitacaoId,
+      usuario.id,
+      (req.body as MotivoTriagem).motivo,
+    ))
+  } catch (error) {
+    responderErroSolicitacao(res, error, 'Não foi possível devolver a solicitação para correção.')
+  }
+}
+
+export async function indeferirSolicitacaoAdministrativamente(req: Request, res: Response): Promise<void> {
+  const solicitacaoId = res.locals.solicitacaoId as number
+  const usuario = res.locals.usuarioAutenticado as { id: number }
+  try {
+    res.status(200).json(await solicitacaoService.indeferirAdministrativamente(
+      solicitacaoId,
+      usuario.id,
+      (req.body as MotivoTriagem).motivo,
+    ))
+  } catch (error) {
+    responderErroSolicitacao(res, error, 'Não foi possível indeferir a solicitação.')
   }
 }

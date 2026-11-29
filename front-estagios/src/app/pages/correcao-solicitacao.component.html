@@ -1,0 +1,195 @@
+<section class="page-heading">
+  <div>
+    <span class="eyebrow">ÁREA DO ALUNO · CORREÇÃO</span>
+    <h1>Corrigir solicitação</h1>
+    <p>Consulte as pendências, anexe as versões corrigidas e reenvie para conferência.</p>
+  </div>
+  <a class="button button-secondary" routerLink="/solicitacoes">Voltar às solicitações</a>
+</section>
+
+@if (erro()) {
+  <div class="alert alert-error" role="alert">{{ erro() }}</div>
+}
+@if (sucesso()) {
+  <div class="alert alert-success" role="status">{{ sucesso() }}</div>
+}
+
+@if (carregando()) {
+  <div class="loading-state"><span class="spinner"></span> Carregando pendências...</div>
+} @else if (solicitacao(); as item) {
+  @if (item.status === 'Aguardando correção') {
+    <section class="correction-reason" aria-labelledby="correction-reason-title">
+      <span class="correction-reason-mark" aria-hidden="true">!</span>
+      <div>
+        <span class="eyebrow">PENDÊNCIA INFORMADA PELA SECRETARIA</span>
+        <h2 id="correction-reason-title">A solicitação precisa de correção</h2>
+        <p>{{ item.motivo_pendencia || 'Consulte a Secretaria para obter os detalhes da pendência.' }}</p>
+      </div>
+    </section>
+  } @else {
+    <div class="alert alert-success" role="status">
+      Esta solicitação já foi reenviada e não pode mais ser editada.
+    </div>
+  }
+
+  <section class="content-panel surface correction-summary">
+    <div class="section-heading">
+      <div>
+        <span class="eyebrow">PROCESSO #{{ item.id }}</span>
+        <h2>{{ item.modalidade }}</h2>
+      </div>
+      <span class="status-badge status-large" [attr.data-status]="item.status">{{ item.status }}</span>
+    </div>
+    <div class="detail-facts correction-facts">
+      <div><small>Solicitação enviada em</small><strong>{{ formatarData(item.enviada_em) }}</strong></div>
+      <div><small>Arquivos registrados</small><strong>{{ item.documentos.length }} versão(ões)</strong></div>
+    </div>
+  </section>
+
+  <section class="content-panel surface correction-documents">
+    <div class="section-heading">
+      <div>
+        <span class="eyebrow">HISTÓRICO DE ARQUIVOS · CA-04</span>
+        <h2>Documentos anexados</h2>
+      </div>
+      <span class="document-count">{{ item.documentos.length }} arquivo(s)</span>
+    </div>
+    @if (item.documentos.length) {
+      <div class="correction-document-list">
+        @for (documento of item.documentos; track documento.id; let indice = $index) {
+          <div class="correction-document-row">
+            <span class="pdf-mark" aria-hidden="true">PDF</span>
+            <span class="correction-document-name">
+              <strong>{{ nomeTipo(documento.tipo) }}</strong>
+              <small>{{ documento.nome_arquivo }} · {{ formatarData(documento.data_envio) }}</small>
+            </span>
+            <span class="version-badge">Versão {{ versaoDocumento(documento, indice) }}</span>
+          </div>
+        }
+      </div>
+    } @else {
+      <div class="empty-state compact-empty">
+        <strong>Nenhum arquivo anexado até o momento.</strong>
+        <p>Selecione os documentos corrigidos abaixo para continuar.</p>
+      </div>
+    }
+  </section>
+
+  @if (item.status === 'Aguardando correção') {
+    <section class="content-panel surface correction-upload">
+      <div class="section-heading">
+        <div>
+          <span class="eyebrow">NOVA VERSÃO</span>
+          <h2>Anexar documento corrigido</h2>
+        </div>
+      </div>
+      <p class="form-intro">Os arquivos anteriores serão preservados no histórico. Envie PDF de até 5 MB.</p>
+      <form class="correction-upload-form" (ngSubmit)="anexar(arquivoInput)">
+        <label class="form-field correction-type">
+          <span>Tipo de documento</span>
+          <select
+            [value]="tipoDocumento()"
+            [disabled]="enviandoArquivo() || enviandoReenvio()"
+            (change)="alterarTipo($event)"
+          >
+            @for (tipo of tiposDisponiveis(item); track tipo) {
+              <option [value]="tipo">{{ nomeTipo(tipo) }}</option>
+            }
+          </select>
+        </label>
+        <label class="form-field correction-file">
+          <span>Arquivo PDF corrigido</span>
+          <input
+            #arquivoInput
+            id="correction-file"
+            type="file"
+            accept=".pdf,application/pdf"
+            aria-describedby="correction-upload-help"
+            [disabled]="enviandoArquivo() || enviandoReenvio()"
+            (change)="selecionarArquivo($event)"
+          >
+          <small id="correction-upload-help" class="field-hint">
+            Formato PDF, tamanho máximo 5 MB.
+            @if (arquivoSelecionado(); as arquivo) { Selecionado: {{ arquivo.name }} }
+          </small>
+        </label>
+        <button
+          class="button button-secondary correction-upload-button"
+          type="submit"
+          [disabled]="!arquivoSelecionado() || enviandoArquivo() || enviandoReenvio()"
+        >
+          {{ enviandoArquivo() ? 'Enviando...' : 'Anexar nova versão' }}
+        </button>
+      </form>
+
+      @if (enviandoArquivo()) {
+        <div class="upload-progress-wrap" aria-live="polite">
+          <div
+            class="upload-progress-track"
+            role="progressbar"
+            aria-label="Progresso do envio do arquivo"
+            aria-valuemin="0"
+            aria-valuemax="100"
+            [attr.aria-valuenow]="progressoUpload()"
+            [class.uploading-indeterminate]="progressoUpload() === 0"
+          >
+            <span [style.width.%]="progressoUpload()"></span>
+          </div>
+          <small>{{ progressoUpload() ? progressoUpload() + '%' : 'Enviando arquivo...' }}</small>
+        </div>
+      }
+
+      <div class="correction-submit-bar">
+        @if (possuiDocumentacaoNecessaria()) {
+          <span class="ready-message"><span aria-hidden="true">✓</span> Documentação obrigatória disponível para reenvio.</span>
+        } @else if (item.modalidade === 'Estágio Regular') {
+          <span class="pending-message">Anexe ao menos um TCE e um PAE para reenviar.</span>
+        } @else {
+          <span class="pending-message">Anexe ao menos um documento comprobatório para reenviar.</span>
+        }
+        <button
+          class="button button-primary"
+          type="button"
+          [disabled]="!podeReenviar()"
+          (click)="abrirConfirmacao()"
+        >
+          Reenviar Solicitação para Conferência
+        </button>
+      </div>
+    </section>
+  }
+} @else {
+  <section class="content-panel surface empty-state">
+    <h2>Pendências indisponíveis</h2>
+    <p>Não foi possível carregar os dados para correção. Volte às solicitações e tente novamente.</p>
+    <a class="button button-primary" routerLink="/solicitacoes">Voltar às solicitações</a>
+  </section>
+}
+
+@if (mostrarConfirmacao()) {
+  <div class="correction-modal-backdrop">
+    <section class="correction-confirmation surface" role="alertdialog" aria-modal="true" aria-labelledby="resend-title" aria-describedby="resend-description">
+      <span class="empty-mark" aria-hidden="true">↗</span>
+      <h2 id="resend-title">Reenviar para conferência?</h2>
+      <p id="resend-description">Após o reenvio, os documentos não poderão mais ser alterados enquanto a Secretaria realiza uma nova conferência.</p>
+      <div class="correction-confirmation-actions">
+        <button
+          class="button button-secondary"
+          type="button"
+          [disabled]="enviandoReenvio()"
+          (click)="cancelarConfirmacao()"
+        >
+          Continuar editando
+        </button>
+        <button
+          class="button button-primary"
+          type="button"
+          [disabled]="enviandoReenvio()"
+          (click)="confirmarReenvio()"
+        >
+          {{ enviandoReenvio() ? 'Reenviando...' : 'Confirmar reenvio' }}
+        </button>
+      </div>
+    </section>
+  </div>
+}

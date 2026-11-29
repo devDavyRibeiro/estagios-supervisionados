@@ -22,7 +22,12 @@ export const enviarDocumentoSchema = z.object({
   ]),
 }).strict()
 
+export const motivoTriagemSchema = z.object({
+  motivo: z.string().trim().min(5).max(2000),
+}).strict()
+
 export type CriarSolicitacao = z.infer<typeof criarSolicitacaoSchema>
 export type CriarSolicitacaoEquivalenciaEquiparacao =
   z.infer<typeof criarSolicitacaoEquivalenciaEquiparacaoSchema>
 export type TipoDocumento = z.infer<typeof enviarDocumentoSchema>['tipo']
+export type MotivoTriagem = z.infer<typeof motivoTriagemSchema>

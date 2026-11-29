@@ -210,6 +210,19 @@
         <div><small>Enviada em</small><strong>{{ formatarData(item.enviada_em) }}</strong></div>
       </div>
 
+      @if (item.status === 'Aguardando correção') {
+        <div class="correction-reason correction-reason-compact" role="alert">
+          <span class="correction-reason-mark" aria-hidden="true">!</span>
+          <div>
+            <span class="eyebrow">PENDÊNCIA</span>
+            <strong>{{ motivoPendencia(item) || 'A solicitação precisa de ajustes.' }}</strong>
+          </div>
+          <a class="button button-primary" [routerLink]="['/solicitacoes', item.id, 'correcao']">
+            Corrigir solicitação
+          </a>
+        </div>
+      }
+
       <div class="subsection-heading">
         <div><span class="eyebrow">DOCUMENTAÇÃO</span><h3>Arquivos anexados</h3></div>
         <span class="document-count">{{ item.documentos.length }} arquivo(s)</span>

@@ -27,20 +27,22 @@ let baseUrl: string
 let sequelize: (typeof import('../src/database.js'))['sequelize']
 let usuarioRegularId: number
 let usuarioOutroId: number
+let usuarioSecretariaId: number
+let usuarioProfessorId: number
 let alunoRegularId: number
 let cursoId: number
 let concedenteId: number
 
-function token(usuarioId: number): string {
-  return jwt.sign({ perfil: 'ALU' }, segredo, {
+function token(usuarioId: number, perfil = 'ALU'): string {
+  return jwt.sign({ perfil }, segredo, {
     algorithm: 'HS256',
     subject: String(usuarioId),
   })
 }
 
-function headers(usuarioId: number): HeadersInit {
+function headers(usuarioId: number, perfil = 'ALU'): HeadersInit {
   return {
-    authorization: `Bearer ${token(usuarioId)}`,
+    authorization: `Bearer ${token(usuarioId, perfil)}`,
     'content-type': 'application/json',
   }
 }
@@ -54,6 +56,15 @@ async function criarSolicitacao(usuarioId = usuarioRegularId): Promise<number> {
   expect(response.status).toBe(201)
   const body = await response.json() as { id: number }
   return body.id
+}
+
+async function criarSolicitacaoEmConferencia(): Promise<number> {
+  const solicitacaoId = await criarSolicitacao()
+  await SolicitacaoModel.update(
+    { status: 'Em conferência' },
+    { where: { id: solicitacaoId } },
+  )
+  return solicitacaoId
 }
 
 async function criarSolicitacaoEquivalenciaEquiparacao(
@@ -84,6 +95,40 @@ async function anexarDocumento(
     headers: { authorization: `Bearer ${token(usuarioId)}` },
     body: form,
   })
+}
+
+async function anexarDocumentoCorrecao(
+  solicitacaoId: number,
+  tipo: 'TCE' | 'PAE' | 'COMPROVANTE_VINCULO' | 'DESCRICAO_TECNICA' | 'RELATORIO_ORIENTADOR' | 'OUTRO',
+  usuarioId = usuarioRegularId,
+): Promise<Response> {
+  const form = new FormData()
+  form.append('tipo', tipo)
+  form.append('arquivo', new Blob([`%PDF-1.7 corrigido ${tipo}`], { type: 'application/pdf' }), `corrigido-${tipo}.pdf`)
+  return fetch(`${baseUrl}/api/solicitacoes/${solicitacaoId}/documentos-correcao`, {
+    method: 'POST',
+    headers: { authorization: `Bearer ${token(usuarioId)}` },
+    body: form,
+  })
+}
+
+async function criarSolicitacaoAguardandoCorrecao(): Promise<number> {
+  const solicitacaoId = await criarSolicitacao()
+  await anexarDocumento(solicitacaoId, 'TCE')
+  await anexarDocumento(solicitacaoId, 'PAE')
+  await SolicitacaoModel.update({
+    status: 'Aguardando correção',
+    enviada_em: new Date('2026-11-28T12:00:00.000Z'),
+  }, { where: { id: solicitacaoId } })
+  await HistoricoStatusModel.create({
+    solicitacao_id: solicitacaoId,
+    status_anterior: 'Em conferência',
+    status_novo: 'Aguardando correção',
+    autor_id: usuarioSecretariaId,
+    motivo: 'Falta assinatura na página 3 do TCE.',
+    data_hora: new Date('2026-11-29T12:00:00.000Z'),
+  })
+  return solicitacaoId
 }
 
 beforeAll(async () => {
@@ -147,6 +192,20 @@ beforeEach(async () => {
     perfil: 'ALU',
     ativo: true,
   })
+  const secretaria = await UserModel.create({
+    nome: 'Secretaria',
+    email: 'secretaria@example.test',
+    senha_hash: 'hash',
+    perfil: 'SEC',
+    ativo: true,
+  })
+  const professor = await UserModel.create({
+    nome: 'Professor',
+    email: 'professor@example.test',
+    senha_hash: 'hash',
+    perfil: 'PROF',
+    ativo: true,
+  })
   const aluno = await AlunoModel.create({
     usuario_id: regular.id,
     matricula: '20260001',
@@ -162,6 +221,8 @@ beforeEach(async () => {
 
   usuarioRegularId = regular.id
   usuarioOutroId = outro.id
+  usuarioSecretariaId = secretaria.id
+  usuarioProfessorId = professor.id
   alunoRegularId = aluno.id
   cursoId = curso.id
   concedenteId = concedente.id
@@ -350,6 +411,188 @@ describe('solicitações de estágio regular', () => {
     })
   })
 
+  describe('triagem documental da Secretaria', () => {
+    it('rejeita ações de triagem para alunos e professores', async () => {
+      const solicitacaoId = await criarSolicitacaoEmConferencia()
+
+      for (const [usuarioId, perfil] of [
+        [usuarioRegularId, 'ALU'],
+        [usuarioProfessorId, 'PROF'],
+      ] as const) {
+        const encaminhar = await fetch(`${baseUrl}/api/solicitacoes/${solicitacaoId}/encaminhar-analise`, {
+          method: 'POST',
+          headers: headers(usuarioId, perfil),
+        })
+        const devolver = await fetch(`${baseUrl}/api/solicitacoes/${solicitacaoId}/devolver`, {
+          method: 'POST',
+          headers: headers(usuarioId, perfil),
+          body: JSON.stringify({ motivo: 'Falta assinatura do responsável.' }),
+        })
+
+        expect(encaminhar.status).toBe(403)
+        expect(devolver.status).toBe(403)
+      }
+
+      const filaAluno = await fetch(`${baseUrl}/api/solicitacoes/fila-conferencia`, {
+        headers: headers(usuarioRegularId),
+      })
+      expect(filaAluno.status).toBe(403)
+    })
+
+    it('lista somente solicitações em conferência com dados resumidos do aluno', async () => {
+      const emConferencia = await criarSolicitacaoEmConferencia()
+      await criarSolicitacao()
+      const response = await fetch(`${baseUrl}/api/solicitacoes/fila-conferencia`, {
+        headers: headers(usuarioSecretariaId, 'SEC'),
+      })
+      const fila = await response.json() as Array<{
+        id: number
+        status: string
+        aluno: { matricula: string; usuario: { nome: string }; curso: { nome: string } }
+      }>
+
+      expect(response.status).toBe(200)
+      expect(fila).toHaveLength(1)
+      expect(fila[0]).toMatchObject({
+        id: emConferencia,
+        status: 'Em conferência',
+        aluno: {
+          matricula: '20260001',
+          usuario: { nome: 'Aluno Regular' },
+          curso: { nome: 'Engenharia de Software' },
+        },
+      })
+    })
+
+    it('disponibiliza documentos por link autenticado sem expor o caminho privado', async () => {
+      const solicitacaoId = await criarSolicitacao()
+      expect((await anexarDocumento(solicitacaoId, 'TCE')).status).toBe(201)
+      await SolicitacaoModel.update({ status: 'Em conferência' }, { where: { id: solicitacaoId } })
+
+      const documentosResponse = await fetch(
+        `${baseUrl}/api/solicitacoes/${solicitacaoId}/documentos-conferencia`,
+        { headers: headers(usuarioSecretariaId, 'SEC') },
+      )
+      const documentos = await documentosResponse.json() as Array<{
+        id: number
+        nome_arquivo: string
+        url_acesso: string
+        caminho_seguro?: string
+      }>
+      expect(documentosResponse.status).toBe(200)
+      expect(documentos[0]).toMatchObject({
+        nome_arquivo: 'TCE.pdf',
+      })
+      expect(documentos[0].url_acesso)
+        .toBe(`/api/solicitacoes/${solicitacaoId}/documentos/${documentos[0].id}/arquivo`)
+      expect(documentos[0].caminho_seguro).toBeUndefined()
+
+      const arquivoResponse = await fetch(`${baseUrl}${documentos[0].url_acesso}`, {
+        headers: headers(usuarioSecretariaId, 'SEC'),
+      })
+      expect(arquivoResponse.status).toBe(200)
+      expect(arquivoResponse.headers.get('content-type')).toContain('application/pdf')
+      expect(Buffer.from(await arquivoResponse.arrayBuffer()).toString('ascii')).toContain('%PDF-1.7')
+
+      const arquivoAluno = await fetch(
+        `${baseUrl}/api/solicitacoes/${solicitacaoId}/documentos/${documentos[0].id}/arquivo`,
+        { headers: headers(usuarioRegularId) },
+      )
+      expect(arquivoAluno.status).toBe(403)
+    })
+
+    it.each([
+      ['omitido', undefined],
+      ['em branco', { motivo: '   ' }],
+    ])('rejeita devolução com o motivo %s', async (_caso, body) => {
+      const solicitacaoId = await criarSolicitacaoEmConferencia()
+      const response = await fetch(`${baseUrl}/api/solicitacoes/${solicitacaoId}/devolver`, {
+        method: 'POST',
+        headers: headers(usuarioSecretariaId, 'SEC'),
+        ...(body === undefined ? {} : { body: JSON.stringify(body) }),
+      })
+
+      expect(response.status).toBe(400)
+      expect((await SolicitacaoModel.findByPk(solicitacaoId))?.status).toBe('Em conferência')
+    })
+
+    it('encaminha à análise acadêmica e registra a auditoria em uma transação', async () => {
+      const solicitacaoId = await criarSolicitacaoEmConferencia()
+      const response = await fetch(`${baseUrl}/api/solicitacoes/${solicitacaoId}/encaminhar-analise`, {
+        method: 'POST',
+        headers: headers(usuarioSecretariaId, 'SEC'),
+      })
+      const historico = await HistoricoStatusModel.findOne({
+        where: { solicitacao_id: solicitacaoId, status_novo: 'Em análise acadêmica' },
+      })
+
+      expect(response.status).toBe(200)
+      expect((await SolicitacaoModel.findByPk(solicitacaoId))?.status).toBe('Em análise acadêmica')
+      expect(historico).toMatchObject({
+        status_anterior: 'Em conferência',
+        status_novo: 'Em análise acadêmica',
+        autor_id: usuarioSecretariaId,
+        motivo: 'Documentação conferida e aprovada pela Secretaria',
+      })
+    })
+
+    it('devolve para correção com justificativa e audita o motivo', async () => {
+      const solicitacaoId = await criarSolicitacaoEmConferencia()
+      const response = await fetch(`${baseUrl}/api/solicitacoes/${solicitacaoId}/devolver`, {
+        method: 'POST',
+        headers: headers(usuarioSecretariaId, 'SEC'),
+        body: JSON.stringify({ motivo: '  Falta assinatura na página 3 do TCE.  ' }),
+      })
+      const historico = await HistoricoStatusModel.findOne({
+        where: { solicitacao_id: solicitacaoId, status_novo: 'Aguardando correção' },
+      })
+
+      expect(response.status).toBe(200)
+      expect((await SolicitacaoModel.findByPk(solicitacaoId))?.status).toBe('Aguardando correção')
+      expect(historico).toMatchObject({
+        status_anterior: 'Em conferência',
+        status_novo: 'Aguardando correção',
+        autor_id: usuarioSecretariaId,
+        motivo: 'Falta assinatura na página 3 do TCE.',
+      })
+    })
+
+    it('indefer administrativo grava o motivo na auditoria', async () => {
+      const solicitacaoId = await criarSolicitacaoEmConferencia()
+      const response = await fetch(`${baseUrl}/api/solicitacoes/${solicitacaoId}/indeferir-administrativo`, {
+        method: 'POST',
+        headers: headers(usuarioSecretariaId, 'SEC'),
+        body: JSON.stringify({ motivo: 'Documentação incompatível.' }),
+      })
+      const historico = await HistoricoStatusModel.findOne({
+        where: { solicitacao_id: solicitacaoId, status_novo: 'Indeferido' },
+      })
+
+      expect(response.status).toBe(200)
+      expect((await SolicitacaoModel.findByPk(solicitacaoId))?.status).toBe('Indeferido')
+      expect(historico).toMatchObject({
+        status_anterior: 'Em conferência',
+        status_novo: 'Indeferido',
+        autor_id: usuarioSecretariaId,
+        motivo: 'Documentação incompatível.',
+      })
+    })
+
+    it('rejeita encaminhamento quando a solicitação não está em conferência', async () => {
+      const solicitacaoId = await criarSolicitacao()
+      const response = await fetch(`${baseUrl}/api/solicitacoes/${solicitacaoId}/encaminhar-analise`, {
+        method: 'POST',
+        headers: headers(usuarioSecretariaId, 'SEC'),
+      })
+
+      expect(response.status).toBe(409)
+      expect((await SolicitacaoModel.findByPk(solicitacaoId))?.status).toBe('Rascunho')
+      expect(await HistoricoStatusModel.count({
+        where: { solicitacao_id: solicitacaoId, status_novo: 'Em análise acadêmica' },
+      })).toBe(0)
+    })
+  })
+
   it('rejeita upload não PDF para solicitação de equivalência', async () => {
     const solicitacaoResponse = await criarSolicitacaoEquivalenciaEquiparacao()
     const solicitacao = await solicitacaoResponse.json() as { id: number }
@@ -447,5 +690,126 @@ describe('solicitações de estágio regular', () => {
     expect(negada.status).toBe(403)
     expect(atualizada.status).toBe(200)
     expect((await atualizada.json()).contato).toBe('novo-contato@example.test')
+  })
+
+  describe('correção e reenvio de pendências', () => {
+    it('rejeita reenvio quando o status não é Aguardando correção', async () => {
+      const solicitacaoId = await criarSolicitacao()
+      const response = await fetch(`${baseUrl}/api/solicitacoes/${solicitacaoId}/reenviar`, {
+        method: 'POST',
+        headers: headers(usuarioRegularId),
+      })
+
+      expect(response.status).toBe(422)
+      expect((await SolicitacaoModel.findByPk(solicitacaoId))?.status).toBe('Rascunho')
+      expect(await HistoricoStatusModel.count({
+        where: { solicitacao_id: solicitacaoId, status_novo: 'Em conferência' },
+      })).toBe(0)
+    })
+
+    it('rejeita upload de correção quando o status não é Aguardando correção', async () => {
+      const solicitacaoId = await criarSolicitacao()
+      const response = await anexarDocumentoCorrecao(solicitacaoId, 'TCE')
+
+      expect(response.status).toBe(422)
+      expect(await DocumentoModel.count({ where: { solicitacao_id: solicitacaoId } })).toBe(0)
+      expect(readdirSync(join(diretorioTemporario, 'uploads'))).toHaveLength(0)
+    })
+
+    it('bloqueia reenvio se faltar documento obrigatório', async () => {
+      const solicitacaoId = await criarSolicitacao()
+      await SolicitacaoModel.update(
+        { status: 'Aguardando correção' },
+        { where: { id: solicitacaoId } },
+      )
+      const response = await fetch(`${baseUrl}/api/solicitacoes/${solicitacaoId}/reenviar`, {
+        method: 'POST',
+        headers: headers(usuarioRegularId),
+      })
+
+      expect(response.status).toBe(422)
+      expect((await response.json()).erro).toMatch(/TCE.*PAE/)
+      expect((await SolicitacaoModel.findByPk(solicitacaoId))?.status).toBe('Aguardando correção')
+      expect(await HistoricoStatusModel.count({
+        where: { solicitacao_id: solicitacaoId, status_novo: 'Em conferência' },
+      })).toBe(0)
+    })
+
+    it('adiciona a versão corrigida sem remover o documento anterior', async () => {
+      const solicitacaoId = await criarSolicitacaoAguardandoCorrecao()
+      const documentoOriginal = await DocumentoModel.findOne({
+        where: { solicitacao_id: solicitacaoId, tipo: 'TCE' },
+      })
+      const response = await anexarDocumentoCorrecao(solicitacaoId, 'TCE')
+      const documentos = await DocumentoModel.findAll({
+        where: { solicitacao_id: solicitacaoId, tipo: 'TCE' },
+        order: [['id', 'ASC']],
+      })
+
+      expect(response.status).toBe(201)
+      expect(documentos).toHaveLength(2)
+      expect(documentos[0]?.id).toBe(documentoOriginal?.id)
+      expect(documentos[0]?.caminho_seguro).toBe(documentoOriginal?.caminho_seguro)
+      expect(readdirSync(join(diretorioTemporario, 'uploads'))).toHaveLength(3)
+    })
+
+    it('retorna justificativa e documentos somente ao aluno proprietário', async () => {
+      const solicitacaoId = await criarSolicitacaoAguardandoCorrecao()
+      const propria = await fetch(`${baseUrl}/api/solicitacoes/${solicitacaoId}/pendencias`, {
+        headers: headers(usuarioRegularId),
+      })
+      const listaResponse = await fetch(`${baseUrl}/api/solicitacoes/minhas`, {
+        headers: headers(usuarioRegularId),
+      })
+      const body = await propria.json() as {
+        status: string
+        motivo_pendencia: string
+        documentos: Array<{ tipo: string; caminho_seguro?: string }>
+      }
+      const lista = await listaResponse.json() as Array<{ id: number; motivo_pendencia: string | null }>
+      const deOutroAluno = await fetch(`${baseUrl}/api/solicitacoes/${solicitacaoId}/pendencias`, {
+        headers: headers(usuarioOutroId),
+      })
+
+      expect(propria.status).toBe(200)
+      expect(body.status).toBe('Aguardando correção')
+      expect(body.motivo_pendencia).toBe('Falta assinatura na página 3 do TCE.')
+      expect(body.documentos.map(({ tipo }) => tipo)).toEqual(['TCE', 'PAE'])
+      expect(body.documentos.every((documento) => !('caminho_seguro' in documento))).toBe(true)
+      expect(lista.find(({ id }) => id === solicitacaoId)?.motivo_pendencia)
+        .toBe('Falta assinatura na página 3 do TCE.')
+      expect(deOutroAluno.status).toBe(403)
+    })
+
+    it('reenvia com auditoria e atualiza o status e a data de envio', async () => {
+      const solicitacaoId = await criarSolicitacaoAguardandoCorrecao()
+      const response = await fetch(`${baseUrl}/api/solicitacoes/${solicitacaoId}/reenviar`, {
+        method: 'POST',
+        headers: headers(usuarioRegularId),
+      })
+      const solicitacao = await SolicitacaoModel.findByPk(solicitacaoId)
+      const historico = await HistoricoStatusModel.findOne({
+        where: { solicitacao_id: solicitacaoId, status_novo: 'Em conferência' },
+      })
+
+      expect(response.status).toBe(200)
+      expect(solicitacao?.status).toBe('Em conferência')
+      expect(solicitacao?.enviada_em).toBeInstanceOf(Date)
+      expect(historico).toMatchObject({
+        status_anterior: 'Aguardando correção',
+        status_novo: 'Em conferência',
+        autor_id: usuarioRegularId,
+        motivo: 'Solicitação reenviada pelo aluno após correção de pendências',
+      })
+    })
+
+    it('rejeita upload de correção para solicitação de outro aluno', async () => {
+      const solicitacaoId = await criarSolicitacaoAguardandoCorrecao()
+      const response = await anexarDocumentoCorrecao(solicitacaoId, 'TCE', usuarioOutroId)
+
+      expect(response.status).toBe(403)
+      expect(await DocumentoModel.count({ where: { solicitacao_id: solicitacaoId } })).toBe(2)
+      expect(readdirSync(join(diretorioTemporario, 'uploads'))).toHaveLength(2)
+    })
   })
 })

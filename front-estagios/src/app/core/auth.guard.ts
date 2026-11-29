@@ -28,3 +28,11 @@ export const alunoGuard: CanActivateFn = () => {
   const router = inject(Router)
   return auth.isAluno() ? true : router.createUrlTree(['/dashboard'])
 }
+
+export const secretariaGuard: CanActivateFn = () => {
+  const auth = inject(AuthService)
+  const router = inject(Router)
+  return auth.isSecretaria()
+    ? true
+    : router.createUrlTree([auth.isAluno() ? '/solicitacoes' : '/dashboard'])
+}

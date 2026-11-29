@@ -1,14 +1,17 @@
 import { Routes } from '@angular/router'
-import { alunoGuard, authGuard, gestorGuard, loginGuard } from './core/auth.guard'
+import { alunoGuard, authGuard, gestorGuard, loginGuard, secretariaGuard } from './core/auth.guard'
 import { CrudPageComponent } from './pages/crud-page.component'
+import { CorrecaoSolicitacaoComponent } from './pages/correcao-solicitacao.component'
 import { DashboardComponent } from './pages/dashboard.component'
 import { LoginComponent } from './pages/login.component'
 import { PerfilAlunoComponent } from './pages/perfil-aluno.component'
 import { SolicitacoesComponent } from './pages/solicitacoes.component'
+import { TriagemComponent } from './pages/triagem.component'
 
 export const routes: Routes = [
   { path: 'login', component: LoginComponent, canActivate: [loginGuard] },
   { path: 'dashboard', component: DashboardComponent, canActivate: [authGuard] },
+  { path: 'triagem', component: TriagemComponent, canActivate: [authGuard, secretariaGuard] },
   {
     path: 'cadastros/:resource',
     component: CrudPageComponent,
@@ -17,6 +20,11 @@ export const routes: Routes = [
   {
     path: 'perfil',
     component: PerfilAlunoComponent,
+    canActivate: [authGuard, alunoGuard],
+  },
+  {
+    path: 'solicitacoes/:id/correcao',
+    component: CorrecaoSolicitacaoComponent,
     canActivate: [authGuard, alunoGuard],
   },
   {

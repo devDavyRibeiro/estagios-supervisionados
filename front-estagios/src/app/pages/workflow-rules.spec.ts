@@ -1,12 +1,16 @@
-import { HttpClient, provideHttpClient, withInterceptors } from '@angular/common/http'
+import { HttpClient, HttpResponse, provideHttpClient, withInterceptors } from '@angular/common/http'
 import { HttpTestingController, provideHttpClientTesting } from '@angular/common/http/testing'
 import { TestBed } from '@angular/core/testing'
-import { ActivatedRoute, convertToParamMap, provideRouter } from '@angular/router'
+import { ActivatedRoute, Router, convertToParamMap, provideRouter } from '@angular/router'
 import { of } from 'rxjs'
 import { vi } from 'vitest'
 import { ApiService } from '../core/api.service'
+import { AuthService } from '../core/auth.service'
 import { authInterceptor } from '../core/auth.interceptor'
 import { CrudPageComponent } from './crud-page.component'
+import { CorrecaoSolicitacaoComponent } from './correcao-solicitacao.component'
+import { DashboardComponent } from './dashboard.component'
+import { TriagemComponent } from './triagem.component'
 import { PerfilAlunoComponent } from './perfil-aluno.component'
 import { SolicitacoesComponent } from './solicitacoes.component'
 
@@ -302,6 +306,169 @@ describe('workflow rules', () => {
     expect(api.put).toHaveBeenCalledWith('/concedentes/12', expect.objectContaining({
       contato: 'novo-contato@example.com',
     }))
+    fixture.destroy()
+  })
+
+  it('loads SEC conference documents and requires a meaningful reason for return', async () => {
+    const fila = [{
+      id: 13,
+      modalidade: 'Estágio Regular',
+      status: 'Em conferência',
+      criada_em: '2026-11-29T00:00:00.000Z',
+      enviada_em: '2026-11-30T00:00:00.000Z',
+      aluno: {
+        id: 7,
+        matricula: '20260007',
+        usuario: { id: 21, nome: 'Ana Aluna' },
+        curso: { id: 3, nome: 'Sistemas' },
+      },
+    }]
+    const documentos = [{
+      id: 8,
+      tipo: 'TCE',
+      nome_arquivo: 'tce.pdf',
+      data_envio: '2026-11-30T00:00:00.000Z',
+      url_acesso: '/api/solicitacoes/13/documentos/8/arquivo',
+    }]
+    const api = criarApiMock({
+      '/solicitacoes/fila-conferencia': fila,
+      '/solicitacoes/13/documentos-conferencia': documentos,
+    })
+    await TestBed.configureTestingModule({
+      imports: [TriagemComponent],
+      providers: [provideRouter([]), { provide: ApiService, useValue: api }],
+    }).compileComponents()
+
+    const fixture = TestBed.createComponent(TriagemComponent)
+    fixture.detectChanges()
+    const component = fixture.componentInstance
+    component.selecionar(fila[0])
+    component.formulario.controls.motivo.setValue('     ')
+    component.devolver()
+
+    expect(api.get).toHaveBeenCalledWith('/solicitacoes/13/documentos-conferencia')
+    expect(api.post).not.toHaveBeenCalled()
+
+    component.formulario.controls.motivo.setValue('Falta assinatura no TCE.')
+    component.devolver()
+    expect(api.post).toHaveBeenCalledWith('/solicitacoes/13/devolver', {
+      motivo: 'Falta assinatura no TCE.',
+    })
+    fixture.destroy()
+  })
+
+  it('shows the return reason, preserves correction versions, and resends only after confirmation', async () => {
+    const documentos = [
+      { id: 8, tipo: 'TCE', nome_arquivo: 'tce.pdf', data_envio: '2026-11-28T10:00:00.000Z' },
+      { id: 9, tipo: 'PAE', nome_arquivo: 'pae.pdf', data_envio: '2026-11-28T10:01:00.000Z' },
+    ]
+    const pendencia = {
+      id: 13,
+      modalidade: 'Estágio Regular',
+      status: 'Aguardando correção',
+      concedente_id: 12,
+      responsavel_seguro: 'Concedente',
+      descricao_atividade: null,
+      carga_horaria_solicitada: null,
+      criada_em: '2026-11-27T00:00:00.000Z',
+      enviada_em: '2026-11-28T10:00:00.000Z',
+      documentos,
+      motivo_pendencia: 'Falta assinatura na página 3 do TCE.',
+    }
+    const documentoCorrigido = {
+      id: 10,
+      tipo: 'TCE',
+      nome_arquivo: 'tce-corrigido.pdf',
+      data_envio: '2026-11-29T10:00:00.000Z',
+    }
+    const api = {
+      get: vi.fn(() => of({ ...pendencia, documentos: [...documentos] })),
+      post: vi.fn(() => of({ status: 'Em conferência', enviada_em: '2026-11-29T10:01:00.000Z' })),
+      postWithProgress: vi.fn(() => {
+        documentos.push(documentoCorrigido)
+        return of(new HttpResponse({ body: documentoCorrigido }))
+      }),
+    }
+    await TestBed.configureTestingModule({
+      imports: [CorrecaoSolicitacaoComponent],
+      providers: [
+        provideRouter([]),
+        {
+          provide: ActivatedRoute,
+          useValue: { snapshot: { paramMap: convertToParamMap({ id: '13' }) } },
+        },
+        { provide: ApiService, useValue: api },
+      ],
+    }).compileComponents()
+
+    const fixture = TestBed.createComponent(CorrecaoSolicitacaoComponent)
+    fixture.detectChanges()
+    const component = fixture.componentInstance
+    expect(fixture.nativeElement.textContent).toContain('Falta assinatura na página 3 do TCE.')
+
+    const input = fixture.nativeElement.querySelector('#correction-file') as HTMLInputElement
+    const arquivo = new File(['%PDF-1.7'], 'tce-corrigido.pdf', { type: 'application/pdf' })
+    Object.defineProperty(input, 'files', { configurable: true, value: [arquivo] })
+    input.dispatchEvent(new Event('change', { bubbles: true }))
+    fixture.detectChanges()
+    component.anexar(input)
+    fixture.detectChanges()
+
+    expect(api.postWithProgress).toHaveBeenCalledWith(
+      '/solicitacoes/13/documentos-correcao',
+      expect.any(FormData),
+    )
+    expect(fixture.nativeElement.textContent).toContain('Versão 2')
+    expect(fixture.nativeElement.textContent).toContain('tce.pdf')
+
+    component.abrirConfirmacao()
+    expect(component.mostrarConfirmacao()).toBe(true)
+    const navigate = vi.spyOn(TestBed.inject(Router), 'navigate').mockResolvedValue(true)
+    vi.useFakeTimers()
+    component.confirmarReenvio()
+    expect(api.post).toHaveBeenCalledWith('/solicitacoes/13/reenviar', {})
+    expect(component.solicitacao()?.status).toBe('Em conferência')
+    await vi.advanceTimersByTimeAsync(1200)
+    expect(navigate).toHaveBeenCalledWith(['/dashboard'])
+    fixture.destroy()
+    vi.useRealTimers()
+  })
+
+  it('shows return reasons for pending requests on the student dashboard', async () => {
+    const api = {
+      get: vi.fn(() => of([{
+        id: 13,
+        modalidade: 'Estágio Regular',
+        status: 'Aguardando correção',
+        concedente_id: 12,
+        responsavel_seguro: 'Concedente',
+        descricao_atividade: null,
+        carga_horaria_solicitada: null,
+        criada_em: '2026-11-27T00:00:00.000Z',
+        enviada_em: '2026-11-28T10:00:00.000Z',
+        motivo_pendencia: 'Falta assinatura na página 3 do TCE.',
+      }])),
+    }
+    const auth = {
+      isSecretaria: () => false,
+      isGestor: () => false,
+      isAluno: () => true,
+      usuario: () => ({ nome: 'Ana Aluna' }),
+      nomePerfil: () => 'Aluno',
+    }
+    await TestBed.configureTestingModule({
+      imports: [DashboardComponent],
+      providers: [
+        provideRouter([]),
+        { provide: ApiService, useValue: api },
+        { provide: AuthService, useValue: auth },
+      ],
+    }).compileComponents()
+
+    const fixture = TestBed.createComponent(DashboardComponent)
+    fixture.detectChanges()
+    expect(fixture.nativeElement.querySelector('.dashboard-pending-reason')?.textContent)
+      .toContain('Falta assinatura na página 3 do TCE.')
     fixture.destroy()
   })
 

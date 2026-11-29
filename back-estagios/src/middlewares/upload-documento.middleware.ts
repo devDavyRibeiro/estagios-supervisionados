@@ -1,14 +1,13 @@
 import { mkdirSync } from 'node:fs'
 import { open } from 'node:fs/promises'
-import { extname, resolve } from 'node:path'
+import { extname } from 'node:path'
 import { randomUUID } from 'node:crypto'
 import type { RequestHandler } from 'express'
 import multer from 'multer'
 import { enviarDocumentoSchema } from '../schemas/solicitacao.schema.js'
-import { removerArquivoUpload } from '../utils/upload-file.js'
+import { diretorioUploadPrivado, removerArquivoUpload } from '../utils/upload-file.js'
 
-const diretorioPrivado = resolve(process.env.UPLOAD_DIR ?? 'private-uploads')
-mkdirSync(diretorioPrivado, { recursive: true })
+mkdirSync(diretorioUploadPrivado, { recursive: true })
 
 class ArquivoPdfInvalidoError extends Error {}
 
@@ -25,7 +24,7 @@ async function possuiCabecalhoPdf(caminho: string): Promise<boolean> {
 
 const multerUpload = multer({
   storage: multer.diskStorage({
-    destination: diretorioPrivado,
+    destination: diretorioUploadPrivado,
     filename: (_req, _file, callback) => callback(null, `${randomUUID()}.pdf`),
   }),
   limits: {

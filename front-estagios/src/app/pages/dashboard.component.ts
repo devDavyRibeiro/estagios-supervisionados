@@ -6,7 +6,13 @@ import { ApiService } from '../core/api.service'
 import { mensagemErro } from '../core/api-error'
 import { AuthService } from '../core/auth.service'
 import type { UsuarioSessao } from '../core/auth.service'
-import type { Aluno, Concedente, Curso, Solicitacao } from '../core/api.types'
+import type {
+  Aluno,
+  Concedente,
+  Curso,
+  Solicitacao,
+  SolicitacaoFilaConferencia,
+} from '../core/api.types'
 
 interface Indicador {
   rotulo: string
@@ -29,8 +35,13 @@ export class DashboardComponent implements OnInit {
   readonly erro = signal('')
   readonly indicadores = signal<Indicador[]>([])
   readonly solicitacoes = signal<Solicitacao[]>([])
+  readonly filaConferencia = signal<SolicitacaoFilaConferencia[]>([])
 
   ngOnInit(): void {
+    if (this.auth.isSecretaria()) {
+      this.carregarPainelSecretaria()
+      return
+    }
     if (this.auth.isGestor()) {
       this.carregarPainelGestor()
       return
@@ -41,6 +52,26 @@ export class DashboardComponent implements OnInit {
     }
 
     this.carregando.set(false)
+  }
+
+  private carregarPainelSecretaria(): void {
+    this.api.get<SolicitacaoFilaConferencia[]>('/solicitacoes/fila-conferencia').subscribe({
+      next: (fila) => {
+        this.filaConferencia.set(fila)
+        this.indicadores.set([{
+          rotulo: 'Aguardando conferência',
+          valor: fila.length,
+          detalhe: 'Solicitações na fila documental',
+          rota: '/triagem',
+          icone: 'EC',
+        }])
+        this.carregando.set(false)
+      },
+      error: (error: unknown) => {
+        this.erro.set(mensagemErro(error, 'Não foi possível carregar a fila da Secretaria.'))
+        this.carregando.set(false)
+      },
+    })
   }
 
   private carregarPainelGestor(): void {

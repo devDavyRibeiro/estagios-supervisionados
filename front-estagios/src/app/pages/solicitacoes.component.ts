@@ -1,5 +1,6 @@
 import { Component, OnInit, inject, signal } from '@angular/core'
 import { FormBuilder, ReactiveFormsModule, Validators } from '@angular/forms'
+import { RouterLink } from '@angular/router'
 import { forkJoin } from 'rxjs'
 import { ApiService } from '../core/api.service'
 import { mensagemErro } from '../core/api-error'
@@ -33,7 +34,7 @@ const tiposComprobatorios = new Set<TipoDocumentoSolicitacao>([
 @Component({
   selector: 'app-solicitacoes',
   standalone: true,
-  imports: [ReactiveFormsModule],
+  imports: [ReactiveFormsModule, RouterLink],
   templateUrl: './solicitacoes.component.html',
 })
 export class SolicitacoesComponent implements OnInit {
@@ -316,6 +317,13 @@ export class SolicitacoesComponent implements OnInit {
     if (!valor) return '—'
     const data = new Date(valor)
     return Number.isNaN(data.getTime()) ? '—' : data.toLocaleDateString('pt-BR')
+  }
+
+  motivoPendencia(solicitacao: SolicitacaoDetalhe): string | null {
+    return [...solicitacao.historico_status]
+      .reverse()
+      .find((registro) => registro.status_novo === 'Aguardando correção')
+      ?.motivo ?? null
   }
 
   private carregar(selecionarId?: number): void {

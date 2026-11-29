@@ -41,6 +41,7 @@ export interface Solicitacao {
   carga_horaria_solicitada: number | null
   criada_em: string
   enviada_em: string | null
+  motivo_pendencia?: string | null
   documentos?: DocumentoSolicitacao[]
   historico_status?: HistoricoSolicitacao[]
 }
@@ -58,4 +59,28 @@ export interface HistoricoSolicitacao {
   status_novo: string
   motivo: string
   data_hora: string
+}
+
+export interface SolicitacaoFilaConferencia {
+  id: number
+  modalidade: string
+  status: string
+  criada_em: string
+  enviada_em: string | null
+  aluno: {
+    id: number
+    matricula: string
+    usuario: { id: number; nome: string }
+    curso: { id: number; nome: string } | null
+  }
+}
+
+export interface DocumentoConferencia extends DocumentoSolicitacao {
+  url_acesso: string
+}
+
+export interface SolicitacaoCorrecao extends Solicitacao {
+  status: 'Aguardando correção' | 'Em conferência'
+  documentos: DocumentoSolicitacao[]
+  motivo_pendencia: string | null
 }

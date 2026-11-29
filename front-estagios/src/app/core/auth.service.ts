@@ -58,6 +58,11 @@ export class AuthService {
     return perfil === 'ALU' || perfil === 'ALUNO'
   }
 
+  isSecretaria(): boolean {
+    const perfil = this.usuario()?.perfil.trim().toUpperCase()
+    return perfil === 'SEC' || perfil === 'SECRETARIA'
+  }
+
   nomePerfil(): string {
     const perfil = this.usuario()?.perfil.trim().toUpperCase()
     const nomes: Record<string, string> = {
