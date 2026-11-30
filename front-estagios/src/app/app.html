@@ -29,6 +29,13 @@
           </a>
         }
 
+        @if (auth.isDirecao()) {
+          <span class="nav-caption nav-caption-spaced">DIREÇÃO</span>
+          <a routerLink="/formalizacao-direcao" routerLinkActive="active" (click)="fecharMenu()">
+            <span class="nav-icon">✓</span><span>Fila de formalização</span><span class="nav-chevron">›</span>
+          </a>
+        }
+
         @if (auth.isGestor()) {
           <span class="nav-caption nav-caption-spaced">GESTÃO</span>
           <a routerLink="/cadastros/usuarios" routerLinkActive="active" (click)="fecharMenu()">

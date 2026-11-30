@@ -31,6 +31,7 @@ let usuarioOutroId: number
 let usuarioSecretariaId: number
 let usuarioProfessorId: number
 let usuarioCoordenacaoId: number
+let usuarioDirecaoId: number
 let alunoRegularId: number
 let cursoId: number
 let concedenteId: number
@@ -178,6 +179,45 @@ async function criarSolicitacaoEmAnaliseAcademica(): Promise<number> {
   return solicitacaoId
 }
 
+async function criarSolicitacaoAguardandoAssinatura(aprovadaPreviamente = true): Promise<number> {
+  const solicitacaoId = await criarSolicitacao()
+  expect((await anexarDocumento(solicitacaoId, 'TCE')).status).toBe(201)
+  expect((await anexarDocumento(solicitacaoId, 'PAE')).status).toBe(201)
+
+  if (aprovadaPreviamente) {
+    await HistoricoStatusModel.create({
+      solicitacao_id: solicitacaoId,
+      status_anterior: 'Em conferência',
+      status_novo: 'Em análise acadêmica',
+      autor_id: usuarioSecretariaId,
+      motivo: 'Documentação conferida e aprovada pela Secretaria',
+      data_hora: new Date('2026-11-29T12:00:00.000Z'),
+    })
+    await ParecerModel.create({
+      solicitacao_id: solicitacaoId,
+      avaliador_id: usuarioProfessorId,
+      resultado: 'Deferido',
+      justificativa: 'PAE aprovado para formalização.',
+      checklist: checklistPae(),
+      data: new Date('2026-11-29T13:00:00.000Z'),
+    })
+    await HistoricoStatusModel.create({
+      solicitacao_id: solicitacaoId,
+      status_anterior: 'Em análise acadêmica',
+      status_novo: 'Aguardando assinatura',
+      autor_id: usuarioProfessorId,
+      motivo: 'PAE aprovado para assinatura.',
+      data_hora: new Date('2026-11-29T13:00:00.000Z'),
+    })
+  }
+
+  await SolicitacaoModel.update(
+    { status: 'Aguardando assinatura' },
+    { where: { id: solicitacaoId } },
+  )
+  return solicitacaoId
+}
+
 function checklistPae(conforme = true, justificarPendencias = true): Array<{
   item: string
   conforme: boolean
@@ -283,6 +323,13 @@ beforeEach(async () => {
     perfil: 'COORD',
     ativo: true,
   })
+  const direcao = await UserModel.create({
+    nome: 'Direção',
+    email: 'direcao@example.test',
+    senha_hash: 'hash',
+    perfil: 'DIR',
+    ativo: true,
+  })
   const aluno = await AlunoModel.create({
     usuario_id: regular.id,
     matricula: '20260001',
@@ -301,6 +348,7 @@ beforeEach(async () => {
   usuarioSecretariaId = secretaria.id
   usuarioProfessorId = professor.id
   usuarioCoordenacaoId = coordenacao.id
+  usuarioDirecaoId = direcao.id
   alunoRegularId = aluno.id
   cursoId = curso.id
   concedenteId = concedente.id
@@ -1385,6 +1433,183 @@ describe('solicitações de estágio regular', () => {
         status_novo: 'Indeferido',
         motivo: justificativa,
       })
+    })
+  })
+
+  describe('formalização pela Direção', () => {
+    it('nega a fila e a formalização para aluno, Secretaria e professor', async () => {
+      const solicitacaoId = await criarSolicitacaoAguardandoAssinatura()
+
+      for (const [usuarioId, perfil] of [
+        [usuarioRegularId, 'ALU'],
+        [usuarioSecretariaId, 'SEC'],
+        [usuarioProfessorId, 'PROF'],
+      ] as const) {
+        const fila = await fetch(`${baseUrl}/api/solicitacoes/fila-assinatura`, {
+          headers: headers(usuarioId, perfil),
+        })
+        const formalizar = await fetch(`${baseUrl}/api/solicitacoes/${solicitacaoId}/formalizar`, {
+          method: 'POST',
+          headers: headers(usuarioId, perfil),
+          body: JSON.stringify({ observacoes: 'Ciência e assinatura simulada registradas pela Direção.' }),
+        })
+
+        expect(fila.status).toBe(403)
+        expect(formalizar.status).toBe(403)
+      }
+
+      expect((await SolicitacaoModel.findByPk(solicitacaoId))?.status).toBe('Aguardando assinatura')
+    })
+
+    it('recusa status incorreto ou ausência de aprovação anterior sem registrar formalização', async () => {
+      const statusIncorretoId = await criarSolicitacaoAguardandoAssinatura()
+      await SolicitacaoModel.update({ status: 'Em análise acadêmica' }, { where: { id: statusIncorretoId } })
+      const statusIncorreto = await fetch(`${baseUrl}/api/solicitacoes/${statusIncorretoId}/formalizar`, {
+        method: 'POST',
+        headers: headers(usuarioDirecaoId, 'DIR'),
+        body: JSON.stringify({ observacoes: 'Ciência e assinatura simulada registradas pela Direção.' }),
+      })
+
+      const semAprovacaoId = await criarSolicitacaoAguardandoAssinatura(false)
+      const semAprovacao = await fetch(`${baseUrl}/api/solicitacoes/${semAprovacaoId}/formalizar`, {
+        method: 'POST',
+        headers: headers(usuarioDirecaoId, 'DIR'),
+        body: JSON.stringify({ observacoes: 'Ciência e assinatura simulada registradas pela Direção.' }),
+      })
+      const semParecerProfessorId = await criarSolicitacaoAguardandoAssinatura(false)
+      await HistoricoStatusModel.create({
+        solicitacao_id: semParecerProfessorId,
+        status_anterior: 'Em conferência',
+        status_novo: 'Em análise acadêmica',
+        autor_id: usuarioSecretariaId,
+        motivo: 'Documentação conferida e aprovada pela Secretaria',
+        data_hora: new Date('2026-11-29T12:00:00.000Z'),
+      })
+      const semParecerProfessor = await fetch(
+        `${baseUrl}/api/solicitacoes/${semParecerProfessorId}/formalizar`,
+        {
+          method: 'POST',
+          headers: headers(usuarioDirecaoId, 'DIR'),
+          body: JSON.stringify({ observacoes: 'Ciência e assinatura simulada registradas pela Direção.' }),
+        },
+      )
+
+      expect(statusIncorreto.status).toBe(422)
+      expect(semAprovacao.status).toBe(422)
+      expect(semParecerProfessor.status).toBe(422)
+      expect((await SolicitacaoModel.findByPk(statusIncorretoId))?.status).toBe('Em análise acadêmica')
+      expect((await SolicitacaoModel.findByPk(semAprovacaoId))?.status).toBe('Aguardando assinatura')
+      expect((await SolicitacaoModel.findByPk(semParecerProfessorId))?.status).toBe('Aguardando assinatura')
+      expect(await HistoricoStatusModel.count({
+        where: { solicitacao_id: semAprovacaoId, status_novo: 'Formalizado' },
+      })).toBe(0)
+      expect(await HistoricoStatusModel.count({
+        where: { solicitacao_id: semParecerProfessorId, status_novo: 'Formalizado' },
+      })).toBe(0)
+    })
+
+    it('exibe o dossiê consolidado e formaliza com transição e trilha de auditoria', async () => {
+      const solicitacaoId = await criarSolicitacaoAguardandoAssinatura()
+      const filaResponse = await fetch(`${baseUrl}/api/solicitacoes/fila-assinatura`, {
+        headers: headers(usuarioDirecaoId, 'DIR'),
+      })
+      const fila = await filaResponse.json() as Array<{ id: number; status: string }>
+      const dossieResponse = await fetch(
+        `${baseUrl}/api/solicitacoes/${solicitacaoId}/dossie-consolidado`,
+        { headers: headers(usuarioDirecaoId, 'DIR') },
+      )
+      const dossie = await dossieResponse.json() as {
+        aluno: { usuario: { nome: string } }
+        documentos: Array<{ tipo: string; url_acesso: string | null }>
+        historico_status: Array<{ status_novo: string; autor: { perfil: string } }>
+        pareceres: Array<{ resultado: string; avaliador: { perfil: string } }>
+      }
+
+      expect(filaResponse.status).toBe(200)
+      expect(fila).toEqual(expect.arrayContaining([
+        expect.objectContaining({ id: solicitacaoId, status: 'Aguardando assinatura' }),
+      ]))
+      expect(dossieResponse.status).toBe(200)
+      expect(dossie.aluno.usuario.nome).toBe('Aluno Regular')
+      expect(dossie.documentos.map(({ tipo }) => tipo)).toEqual(['TCE', 'PAE'])
+      expect(dossie.documentos.every(({ url_acesso }) => url_acesso?.includes('arquivo-formalizacao')))
+        .toBe(true)
+      expect(dossie.historico_status).toEqual(expect.arrayContaining([
+        expect.objectContaining({
+          status_novo: 'Em análise acadêmica',
+          autor: expect.objectContaining({ perfil: 'SEC' }),
+        }),
+      ]))
+      expect(dossie.pareceres).toEqual(expect.arrayContaining([
+        expect.objectContaining({
+          resultado: 'Deferido',
+          avaliador: expect.objectContaining({ perfil: 'PROF' }),
+        }),
+      ]))
+
+      const response = await fetch(`${baseUrl}/api/solicitacoes/${solicitacaoId}/formalizar`, {
+        method: 'POST',
+        headers: headers(usuarioDirecaoId, 'DIR'),
+        body: JSON.stringify({ observacoes: 'Ciência e assinatura simulada registradas pela Direção.' }),
+      })
+      const payload = await response.json() as {
+        status: string
+        simulacao: {
+          academicaDemonstrativa: boolean
+          possuiValorJuridico: boolean
+          integraComSei: boolean
+          aviso: string
+        }
+      }
+      const solicitacao = await SolicitacaoModel.findByPk(solicitacaoId)
+      const historico = await HistoricoStatusModel.findAll({
+        where: { solicitacao_id: solicitacaoId },
+        order: [['id', 'ASC']],
+      })
+
+      expect(response.status).toBe(200)
+      expect(payload.status).toBe('Em execução')
+      expect(payload.simulacao).toMatchObject({
+        academicaDemonstrativa: true,
+        possuiValorJuridico: false,
+        integraComSei: false,
+      })
+      expect(payload.simulacao.aviso).toMatch(/não substitui a assinatura eletrônica oficial.*SEI/)
+      expect(solicitacao?.status).toBe('Em execução')
+      expect(historico).toEqual(expect.arrayContaining([
+        expect.objectContaining({
+          status_anterior: 'Aguardando assinatura',
+          status_novo: 'Formalizado',
+          autor_id: usuarioDirecaoId,
+          motivo: 'Formalização e assinatura simulada concluída pela Direção',
+        }),
+        expect.objectContaining({
+          status_anterior: 'Formalizado',
+          status_novo: 'Em execução',
+          autor_id: usuarioDirecaoId,
+        }),
+      ]))
+    })
+
+    it('disponibiliza os PDFs somente à Direção enquanto aguarda assinatura', async () => {
+      const solicitacaoId = await criarSolicitacaoAguardandoAssinatura()
+      const documento = await DocumentoModel.findOne({
+        where: { solicitacao_id: solicitacaoId, tipo: 'TCE' },
+      })
+      if (!documento) throw new Error('Documento TCE de teste não foi criado.')
+
+      const autorizado = await fetch(
+        `${baseUrl}/api/solicitacoes/${solicitacaoId}/documentos/${documento.id}/arquivo-formalizacao`,
+        { headers: headers(usuarioDirecaoId, 'DIR') },
+      )
+      const naoAutorizado = await fetch(
+        `${baseUrl}/api/solicitacoes/${solicitacaoId}/documentos/${documento.id}/arquivo-formalizacao`,
+        { headers: headers(usuarioSecretariaId, 'SEC') },
+      )
+
+      expect(autorizado.status).toBe(200)
+      expect(autorizado.headers.get('content-type')).toContain('application/pdf')
+      expect(naoAutorizado.status).toBe(403)
     })
   })
 })

@@ -101,6 +101,10 @@ export const avaliarEquivalenciaSchema = z.object({
   }
 })
 
+export const formalizarSolicitacaoSchema = z.object({
+  observacoes: z.string().trim().min(1).max(2000),
+}).strict()
+
 export type CriarSolicitacao = z.infer<typeof criarSolicitacaoSchema>
 export type CriarSolicitacaoEquivalenciaEquiparacao =
   z.infer<typeof criarSolicitacaoEquivalenciaEquiparacaoSchema>
@@ -108,3 +112,4 @@ export type TipoDocumento = z.infer<typeof enviarDocumentoSchema>['tipo']
 export type MotivoTriagem = z.infer<typeof motivoTriagemSchema>
 export type AvaliarPae = z.infer<typeof avaliarPaeSchema>
 export type AvaliarEquivalencia = z.infer<typeof avaliarEquivalenciaSchema>
+export type FormalizarSolicitacao = z.infer<typeof formalizarSolicitacaoSchema>

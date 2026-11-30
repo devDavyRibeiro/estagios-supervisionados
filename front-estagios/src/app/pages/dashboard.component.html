@@ -1,11 +1,13 @@
 <section class="page-heading">
   <div>
     <span class="eyebrow">VISÃO GERAL</span>
-    <h1>{{ auth.isAluno() ? 'Olá, ' + (auth.usuario()?.nome ?? 'aluno') : auth.isSecretaria() ? 'Painel da Secretaria' : auth.isAvaliadorAcademico() ? 'Avaliação acadêmica' : 'Painel de gestão' }}</h1>
+    <h1>{{ auth.isAluno() ? 'Olá, ' + (auth.usuario()?.nome ?? 'aluno') : auth.isDirecao() ? 'Painel da Direção' : auth.isSecretaria() ? 'Painel da Secretaria' : auth.isAvaliadorAcademico() ? 'Avaliação acadêmica' : 'Painel de gestão' }}</h1>
     <p>Acompanhe os dados e acesse rapidamente as áreas do sistema.</p>
   </div>
   @if (auth.isAluno()) {
     <a class="button button-primary" routerLink="/solicitacoes">+ Nova solicitação</a>
+  } @else if (auth.isDirecao()) {
+    <a class="button button-primary" routerLink="/formalizacao-direcao">Abrir fila de assinatura</a>
   } @else if (auth.isSecretaria()) {
     <a class="button button-primary" routerLink="/triagem">Abrir fila de conferência</a>
   } @else if (auth.isAvaliadorAcademico()) {
@@ -38,7 +40,37 @@
     </section>
   }
 
-  @if (auth.isSecretaria()) {
+  @if (auth.isDirecao()) {
+    <section class="content-panel surface">
+      <div class="section-heading">
+        <div>
+          <span class="eyebrow">FORMALIZAÇÃO FINAL</span>
+          <h2>Solicitações aguardando assinatura</h2>
+        </div>
+        <a class="text-link" routerLink="/formalizacao-direcao">Abrir fila <span aria-hidden="true">→</span></a>
+      </div>
+      @if (filaAssinatura().length) {
+        <div class="request-preview-list">
+          @for (item of filaAssinatura().slice(0, 4); track item.id) {
+            <a class="request-preview" [routerLink]="['/formalizacao-direcao', item.id]">
+              <span class="request-id">#{{ item.id }}</span>
+              <span class="request-main">
+                <strong>{{ item.aluno.usuario.nome }}</strong>
+                <small>{{ item.modalidade }} · {{ item.curso?.nome || 'Curso não informado' }}</small>
+              </span>
+              <span class="status-badge" [attr.data-status]="item.status">{{ item.status }}</span>
+            </a>
+          }
+        </div>
+      } @else {
+        <div class="empty-state">
+          <span class="empty-mark">✓</span>
+          <strong>Nenhuma solicitação aguardando assinatura.</strong>
+          <p>As solicitações aprovadas nas etapas anteriores aparecerão nesta fila.</p>
+        </div>
+      }
+    </section>
+  } @else if (auth.isSecretaria()) {
     <section class="content-panel surface">
       <div class="section-heading">
         <div>

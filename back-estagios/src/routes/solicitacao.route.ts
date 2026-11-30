@@ -4,6 +4,7 @@ import {
   anexarDocumentoCorrecao,
   avaliarSolicitacaoEquivalencia,
   avaliarSolicitacaoPae,
+  buscarDossieFormalizacao,
   buscarDossieEquivalencia,
   buscarDossiePae,
   buscarPendencias,
@@ -13,9 +14,11 @@ import {
   devolverSolicitacaoParaCorrecao,
   encaminharSolicitacaoParaAnalise,
   enviarSolicitacao,
+  formalizarSolicitacao,
   indeferirSolicitacaoAdministrativamente,
   listarDocumentosConferencia,
   listarFilaConferencia,
+  listarFilaAssinatura,
   listarFilaAnaliseAcademica,
   listarFilaEquivalenciaEquiparacao,
   listarMinhasSolicitacoes,
@@ -23,6 +26,7 @@ import {
   visualizarDocumentoAcademico,
   visualizarDocumentoConferencia,
   visualizarDocumentoEquivalencia,
+  visualizarDocumentoFormalizacao,
 } from '../controllers/solicitacao.controller.js'
 import { autenticarJWT, autorizarPerfis } from '../middlewares/auth.middleware.js'
 import { validarSchema } from '../middlewares/validar-schema.middleware.js'
@@ -38,10 +42,41 @@ import {
   avaliarEquivalenciaSchema,
   criarSolicitacaoSchema,
   avaliarPaeSchema,
+  formalizarSolicitacaoSchema,
   motivoTriagemSchema,
 } from '../schemas/solicitacao.schema.js'
 
 export const solicitacaoRouter = Router()
+
+solicitacaoRouter.get(
+  '/fila-assinatura',
+  autenticarJWT,
+  autorizarPerfis('DIR'),
+  listarFilaAssinatura,
+)
+solicitacaoRouter.get(
+  '/:id/dossie-consolidado',
+  autenticarJWT,
+  autorizarPerfis('DIR'),
+  validarIdSolicitacao,
+  buscarDossieFormalizacao,
+)
+solicitacaoRouter.get(
+  '/:id/documentos/:documentoId/arquivo-formalizacao',
+  autenticarJWT,
+  autorizarPerfis('DIR'),
+  validarIdSolicitacao,
+  validarIdDocumento,
+  visualizarDocumentoFormalizacao,
+)
+solicitacaoRouter.post(
+  '/:id/formalizar',
+  autenticarJWT,
+  autorizarPerfis('DIR'),
+  validarIdSolicitacao,
+  validarSchema(formalizarSolicitacaoSchema),
+  formalizarSolicitacao,
+)
 
 solicitacaoRouter.get(
   '/fila-analise-academica',

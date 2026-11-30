@@ -37,6 +37,14 @@ export const secretariaGuard: CanActivateFn = () => {
     : router.createUrlTree([auth.isAluno() ? '/solicitacoes' : '/dashboard'])
 }
 
+export const direcaoGuard: CanActivateFn = () => {
+  const auth = inject(AuthService)
+  const router = inject(Router)
+  return auth.isDirecao()
+    ? true
+    : router.createUrlTree([auth.isAluno() ? '/solicitacoes' : '/dashboard'])
+}
+
 export const avaliadorAcademicoGuard: CanActivateFn = () => {
   const auth = inject(AuthService)
   const router = inject(Router)

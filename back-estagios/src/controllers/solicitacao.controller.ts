@@ -6,6 +6,7 @@ import type {
   AvaliarPae,
   AvaliarEquivalencia,
   MotivoTriagem,
+  FormalizarSolicitacao,
   TipoDocumento,
 } from '../schemas/solicitacao.schema.js'
 import { SolicitacaoError } from '../utils/solicitacao-error.js'
@@ -145,6 +146,62 @@ export async function listarFilaConferencia(_req: Request, res: Response): Promi
     res.status(200).json(await solicitacaoService.listarFilaConferencia())
   } catch (error) {
     responderErroSolicitacao(res, error, 'Não foi possível carregar a fila de conferência.')
+  }
+}
+
+export async function listarFilaAssinatura(_req: Request, res: Response): Promise<void> {
+  try {
+    res.status(200).json(await solicitacaoService.listarFilaAssinatura())
+  } catch (error) {
+    responderErroSolicitacao(res, error, 'Não foi possível carregar a fila de assinatura da Direção.')
+  }
+}
+
+export async function buscarDossieFormalizacao(_req: Request, res: Response): Promise<void> {
+  const solicitacaoId = res.locals.solicitacaoId as number
+  try {
+    res.status(200).json(await solicitacaoService.buscarDossieFormalizacao(solicitacaoId))
+  } catch (error) {
+    responderErroSolicitacao(res, error, 'Não foi possível consultar o dossiê para formalização.')
+  }
+}
+
+export async function formalizarSolicitacao(req: Request, res: Response): Promise<void> {
+  const solicitacaoId = res.locals.solicitacaoId as number
+  const usuario = res.locals.usuarioAutenticado as { id: number }
+  try {
+    res.status(200).json(await solicitacaoService.formalizar(
+      solicitacaoId,
+      usuario.id,
+      req.body as FormalizarSolicitacao,
+    ))
+  } catch (error) {
+    responderErroSolicitacao(res, error, 'Não foi possível formalizar a solicitação.')
+  }
+}
+
+export async function visualizarDocumentoFormalizacao(_req: Request, res: Response): Promise<void> {
+  const solicitacaoId = res.locals.solicitacaoId as number
+  const documentoId = res.locals.documentoId as number
+  try {
+    const arquivo = await solicitacaoService.buscarArquivoFormalizacao(solicitacaoId, documentoId)
+    res.type('application/pdf')
+    res.setHeader('Content-Disposition', `inline; filename*=UTF-8''${encodeURIComponent(arquivo.nome)}`)
+    res.sendFile(arquivo.caminho, (error) => {
+      if (!error) return
+      if (res.headersSent) {
+        console.error('Falha ao transmitir documento para formalização.', error)
+        return
+      }
+
+      const status = 'code' in error && error.code === 'ENOENT' ? 404 : 500
+      console.error('Falha ao transmitir documento para formalização.', error)
+      res.status(status).json({
+        erro: status === 404 ? 'O arquivo do documento não foi encontrado.' : 'Não foi possível transmitir o documento.',
+      })
+    })
+  } catch (error) {
+    responderErroSolicitacao(res, error, 'Não foi possível abrir o documento para formalização.')
   }
 }
 

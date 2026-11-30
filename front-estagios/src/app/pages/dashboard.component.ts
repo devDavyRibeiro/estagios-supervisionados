@@ -12,6 +12,7 @@ import type {
   Curso,
   Solicitacao,
   SolicitacaoFilaAnaliseAcademica,
+  SolicitacaoFilaAssinatura,
   SolicitacaoFilaConferencia,
 } from '../core/api.types'
 
@@ -38,8 +39,13 @@ export class DashboardComponent implements OnInit {
   readonly solicitacoes = signal<Solicitacao[]>([])
   readonly filaConferencia = signal<SolicitacaoFilaConferencia[]>([])
   readonly filaAnaliseAcademica = signal<SolicitacaoFilaAnaliseAcademica[]>([])
+  readonly filaAssinatura = signal<SolicitacaoFilaAssinatura[]>([])
 
   ngOnInit(): void {
+    if (this.auth.isDirecao()) {
+      this.carregarPainelDirecao()
+      return
+    }
     if (this.auth.isSecretaria()) {
       this.carregarPainelSecretaria()
       return
@@ -58,6 +64,26 @@ export class DashboardComponent implements OnInit {
     }
 
     this.carregando.set(false)
+  }
+
+  private carregarPainelDirecao(): void {
+    this.api.get<SolicitacaoFilaAssinatura[]>('/solicitacoes/fila-assinatura').subscribe({
+      next: (fila) => {
+        this.filaAssinatura.set(fila)
+        this.indicadores.set([{
+          rotulo: 'Aguardando assinatura',
+          valor: fila.length,
+          detalhe: 'Processos na fila da Direção',
+          rota: '/formalizacao-direcao',
+          icone: 'AS',
+        }])
+        this.carregando.set(false)
+      },
+      error: (error: unknown) => {
+        this.erro.set(mensagemErro(error, 'Não foi possível carregar a fila da Direção.'))
+        this.carregando.set(false)
+      },
+    })
   }
 
   private carregarPainelSecretaria(): void {

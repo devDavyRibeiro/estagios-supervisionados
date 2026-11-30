@@ -11,12 +11,14 @@ import { HistoricoStatusModel } from '../models/HistoricoStatus.js'
 import { ParecerModel } from '../models/Parecer.js'
 import { SolicitacaoModel } from '../models/Solicitacao.js'
 import { UserModel } from '../models/User.js'
+import { itensChecklistPae } from '../schemas/solicitacao.schema.js'
 import type {
   CriarSolicitacao,
   CriarSolicitacaoEquivalenciaEquiparacao,
   AvaliarEquivalencia,
   AvaliarPae,
   TipoDocumento,
+  FormalizarSolicitacao,
 } from '../schemas/solicitacao.schema.js'
 import { SolicitacaoError } from '../utils/solicitacao-error.js'
 import { diretorioUploadPrivado } from '../utils/upload-file.js'
@@ -121,6 +123,109 @@ async function obterSolicitacaoPaeEmAnalise(solicitacaoId: number, transaction?:
     throw new SolicitacaoError(404, 'Solicitação de estágio regular não encontrada para avaliação do PAE.')
   }
   return solicitacao
+}
+
+async function obterSolicitacaoAguardandoAssinatura(
+  solicitacaoId: number,
+  transaction?: Transaction,
+) {
+  const solicitacao = await SolicitacaoModel.findByPk(solicitacaoId, { transaction })
+  if (!solicitacao) throw new SolicitacaoError(404, 'Solicitação não encontrada.')
+  if (solicitacao.status !== 'Aguardando assinatura') {
+    throw new SolicitacaoError(422, 'A solicitação não está aguardando assinatura da Direção.')
+  }
+  return solicitacao
+}
+
+function checklistAprovadoValido(value: unknown): boolean {
+  if (!Array.isArray(value) || value.length !== itensChecklistPae.length) return false
+  const criterios = value as Array<{ item?: unknown; conforme?: unknown }>
+  const itens = new Set(criterios.map(({ item }) => item))
+  return criterios.every(({ conforme }) => conforme === true)
+    && itens.size === itensChecklistPae.length
+    && itensChecklistPae.every((item) => itens.has(item))
+}
+
+async function validarPrecedenciasFormalizacao(
+  solicitacao: SolicitacaoModel,
+  transaction: Transaction,
+): Promise<void> {
+  if (solicitacao.modalidade !== 'Estágio Regular') {
+    throw new SolicitacaoError(422, 'Somente solicitações de estágio regular podem ser formalizadas nesta etapa.')
+  }
+
+  const documentos = await DocumentoModel.findAll({
+    where: {
+      solicitacao_id: solicitacao.id,
+      tipo: { [Op.in]: ['TCE', 'PAE'] },
+    },
+    attributes: ['tipo'],
+    transaction,
+  })
+  const tiposDocumentos = new Set(documentos.map(({ tipo }) => tipo))
+  if (!tiposDocumentos.has('TCE') || !tiposDocumentos.has('PAE')) {
+    throw new SolicitacaoError(422, 'A formalização exige os documentos TCE e PAE anexados.')
+  }
+
+  const aprovacaoSecretaria = await HistoricoStatusModel.findOne({
+    where: {
+      solicitacao_id: solicitacao.id,
+      status_anterior: 'Em conferência',
+      status_novo: 'Em análise acadêmica',
+    },
+    include: [{
+      model: UserModel,
+      attributes: ['id', 'perfil'],
+      where: { perfil: 'SEC' },
+      required: true,
+    }],
+    order: [['data_hora', 'DESC'], ['id', 'DESC']],
+    transaction,
+  })
+  if (!aprovacaoSecretaria) {
+    throw new SolicitacaoError(422, 'A aprovação da Secretaria não foi registrada no histórico da solicitação.')
+  }
+
+  const aprovacaoAcademica = await HistoricoStatusModel.findOne({
+    where: {
+      solicitacao_id: solicitacao.id,
+      status_anterior: 'Em análise acadêmica',
+      status_novo: 'Aguardando assinatura',
+    },
+    include: [{
+      model: UserModel,
+      attributes: ['id', 'perfil'],
+      where: { perfil: { [Op.in]: ['PROF', 'COORD'] } },
+      required: true,
+    }],
+    order: [['data_hora', 'DESC'], ['id', 'DESC']],
+    transaction,
+  })
+  if (!aprovacaoAcademica) {
+    throw new SolicitacaoError(422, 'A aprovação do Professor Responsável não foi registrada no histórico.')
+  }
+  const dataAprovacaoSecretaria = aprovacaoSecretaria.data_hora.getTime()
+  const dataAprovacaoAcademica = aprovacaoAcademica.data_hora.getTime()
+  const aprovacoesEmOrdem = dataAprovacaoSecretaria < dataAprovacaoAcademica
+    || (dataAprovacaoSecretaria === dataAprovacaoAcademica
+      && aprovacaoSecretaria.id < aprovacaoAcademica.id)
+  if (!aprovacoesEmOrdem) {
+    throw new SolicitacaoError(422, 'A aprovação da Secretaria deve preceder o parecer acadêmico.')
+  }
+
+  const parecer = await ParecerModel.findOne({
+    where: {
+      solicitacao_id: solicitacao.id,
+      avaliador_id: aprovacaoAcademica.autor_id,
+      resultado: 'Deferido',
+      data: { [Op.gte]: aprovacaoSecretaria.data_hora },
+    },
+    order: [['data', 'DESC'], ['id', 'DESC']],
+    transaction,
+  })
+  if (!parecer || !checklistAprovadoValido(parecer.checklist)) {
+    throw new SolicitacaoError(422, 'Não foi encontrado um parecer acadêmico favorável com checklist válido.')
+  }
 }
 
 async function obterSolicitacaoEquivalenciaEmAnalise(
@@ -576,6 +681,31 @@ export const solicitacaoService = {
     return solicitacoes.map(serializarRegistro)
   },
 
+  listarFilaAssinatura: async () => {
+    const solicitacoes = await SolicitacaoModel.findAll({
+      where: { status: 'Aguardando assinatura' },
+      attributes: [
+        'id',
+        'modalidade',
+        'status',
+        'criada_em',
+        'enviada_em',
+        'concedente_id',
+      ],
+      include: [
+        {
+          model: AlunoModel,
+          attributes: ['id', 'matricula'],
+          include: [{ model: UserModel, attributes: ['id', 'nome'] }],
+        },
+        { model: CursoModel, attributes: ['id', 'nome'] },
+        { model: ConcedenteModel, attributes: ['id', 'razao_social'] },
+      ],
+      order: [['enviada_em', 'ASC'], ['id', 'ASC']],
+    })
+    return solicitacoes.map(serializarRegistro)
+  },
+
   listarDocumentosConferencia: async (solicitacaoId: number) => {
     const solicitacao = await obterSolicitacaoEmConferencia(solicitacaoId)
     const documentos = await DocumentoModel.findAll({
@@ -682,8 +812,69 @@ export const solicitacaoService = {
     }
   },
 
+  buscarDossieFormalizacao: async (solicitacaoId: number) => {
+    const solicitacao = await obterSolicitacaoAguardandoAssinatura(solicitacaoId)
+    const [aluno, curso, concedente, documentos, historico, pareceres] = await Promise.all([
+      AlunoModel.findByPk(solicitacao.aluno_id, {
+        attributes: ['id', 'matricula', 'situacao_matricula'],
+        include: [{ model: UserModel, attributes: ['id', 'nome', 'email'] }],
+      }),
+      CursoModel.findByPk(solicitacao.curso_id),
+      solicitacao.concedente_id
+        ? ConcedenteModel.findByPk(solicitacao.concedente_id)
+        : Promise.resolve(null),
+      DocumentoModel.findAll({
+        where: { solicitacao_id: solicitacao.id },
+        attributes: ['id', 'solicitacao_id', 'tipo', 'nome_arquivo', 'data_envio'],
+        order: [['data_envio', 'ASC'], ['id', 'ASC']],
+      }),
+      HistoricoStatusModel.findAll({
+        where: { solicitacao_id: solicitacao.id },
+        include: [{ model: UserModel, attributes: ['id', 'nome', 'perfil'] }],
+        order: [['data_hora', 'ASC'], ['id', 'ASC']],
+      }),
+      ParecerModel.findAll({
+        where: { solicitacao_id: solicitacao.id },
+        include: [{ model: UserModel, attributes: ['id', 'nome', 'perfil'] }],
+        order: [['data', 'ASC'], ['id', 'ASC']],
+      }),
+    ])
+
+    return {
+      ...serializarRegistro(solicitacao),
+      aluno: aluno ? serializarRegistro(aluno) : null,
+      curso: curso ? serializarRegistro(curso) : null,
+      concedente: concedente ? serializarRegistro(concedente) : null,
+      documentos: documentos.map((documento) => ({
+        ...serializarRegistro(documento),
+        url_acesso: ['TCE', 'PAE'].includes(documento.tipo)
+          ? `/api/solicitacoes/${solicitacao.id}/documentos/${documento.id}/arquivo-formalizacao`
+          : null,
+      })),
+      historico_status: historico.map(serializarRegistro),
+      pareceres: pareceres.map(serializarRegistro),
+    }
+  },
+
   buscarArquivoAnalise: async (solicitacaoId: number, documentoId: number) => {
     const solicitacao = await obterSolicitacaoPaeEmAnalise(solicitacaoId)
+    const documento = await DocumentoModel.findOne({
+      where: {
+        id: documentoId,
+        solicitacao_id: solicitacao.id,
+        tipo: { [Op.in]: ['TCE', 'PAE'] },
+      },
+    })
+    if (!documento) throw new SolicitacaoError(404, 'Documento TCE/PAE não encontrado.')
+
+    return {
+      caminho: await resolverArquivoPrivado(documento.caminho_seguro),
+      nome: basename(documento.nome_arquivo),
+    }
+  },
+
+  buscarArquivoFormalizacao: async (solicitacaoId: number, documentoId: number) => {
+    const solicitacao = await obterSolicitacaoAguardandoAssinatura(solicitacaoId)
     const documento = await DocumentoModel.findOne({
       where: {
         id: documentoId,
@@ -749,6 +940,70 @@ export const solicitacaoService = {
         parecer: serializarRegistro(parecer),
       }
     }),
+
+  formalizar: async (
+    solicitacaoId: number,
+    usuarioId: number,
+    dados: FormalizarSolicitacao,
+  ) => sequelize.transaction(async (transaction) => {
+    const solicitacao = await obterSolicitacaoAguardandoAssinatura(solicitacaoId, transaction)
+    await validarPrecedenciasFormalizacao(solicitacao, transaction)
+
+    const dataHora = agora()
+    const [atualizadasParaFormalizado] = await SolicitacaoModel.update(
+      { status: 'Formalizado' },
+      {
+        where: { id: solicitacao.id, status: 'Aguardando assinatura' },
+        transaction,
+      },
+    )
+    if (atualizadasParaFormalizado !== 1) {
+      throw new SolicitacaoError(422, 'A solicitação não está mais aguardando assinatura.')
+    }
+
+    await HistoricoStatusModel.create({
+      solicitacao_id: solicitacao.id,
+      status_anterior: 'Aguardando assinatura',
+      status_novo: 'Formalizado',
+      autor_id: usuarioId,
+      motivo: 'Formalização e assinatura simulada concluída pela Direção',
+      data_hora: dataHora,
+    }, { transaction })
+
+    const motivoLiberacao = dados.observacoes
+      ? `Estágio liberado para execução após formalização simulada pela Direção. Observações: ${dados.observacoes}`
+      : 'Estágio liberado para execução após formalização simulada pela Direção.'
+    const [atualizadasParaExecucao] = await SolicitacaoModel.update(
+      { status: 'Em execução' },
+      {
+        where: { id: solicitacao.id, status: 'Formalizado' },
+        transaction,
+      },
+    )
+    if (atualizadasParaExecucao !== 1) {
+      throw new SolicitacaoError(409, 'Não foi possível concluir a transição para execução.')
+    }
+
+    await HistoricoStatusModel.create({
+      solicitacao_id: solicitacao.id,
+      status_anterior: 'Formalizado',
+      status_novo: 'Em execução',
+      autor_id: usuarioId,
+      motivo: motivoLiberacao,
+      data_hora: dataHora,
+    }, { transaction })
+
+    return {
+      id: solicitacao.id,
+      status: 'Em execução',
+      simulacao: {
+        academicaDemonstrativa: true,
+        possuiValorJuridico: false,
+        integraComSei: false,
+        aviso: 'A assinatura realizada nesta etapa possui caráter estritamente demonstrativo/acadêmico no âmbito deste protótipo e não substitui a assinatura eletrônica oficial ou integração com o SEI.',
+      },
+    }
+  }),
 
   listarFilaEquivalenciaEquiparacao: async () => {
     const solicitacoes = await SolicitacaoModel.findAll({

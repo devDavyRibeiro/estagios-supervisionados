@@ -47,6 +47,7 @@ const perfisCadastroPermitidos = new Set([
   'SECRETARIA',
   'PROF',
   'COORD',
+  'DIR',
   'ALU',
 ])
 

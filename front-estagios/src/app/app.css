@@ -442,3 +442,66 @@ app-root {
     padding: 14px 17px;
   }
 }
+
+.formalization-legal-notice {
+  margin-bottom: 17px;
+  padding: 16px 18px;
+  border: 1px solid #e8c66d;
+  border-left: 5px solid #d59a19;
+  border-radius: 10px;
+  background: #fff8df;
+}
+
+.formalization-legal-notice strong {
+  display: block;
+  margin-bottom: 5px;
+  color: #74510c;
+  font-size: 12px;
+}
+
+.formalization-legal-notice p {
+  color: #74510c;
+  font-size: 11px;
+}
+
+.formalization-approval-list {
+  display: flex;
+  flex-direction: column;
+  gap: 9px;
+}
+
+.formalization-approval {
+  padding: 13px 15px;
+  border: 1px solid #dcebe3;
+  border-radius: 9px;
+  background: #f7fbf8;
+}
+
+.formalization-approval strong {
+  color: #246548;
+  font-size: 11px;
+}
+
+.formalization-approval p,
+.formalization-approval small {
+  display: block;
+  margin-top: 5px;
+  color: #687889;
+  font-size: 10px;
+  line-height: 1.6;
+  overflow-wrap: anywhere;
+}
+
+.formalization-observations {
+  max-width: 680px;
+}
+
+.formalization-observations textarea {
+  min-height: 72px;
+}
+
+@media (max-width: 480px) {
+  .formalization-legal-notice {
+    padding: 13px;
+  }
+}

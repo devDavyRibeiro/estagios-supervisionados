@@ -554,6 +554,85 @@ export const openApiSpec = {
         },
       },
     },
+    '/api/solicitacoes/fila-assinatura': {
+      get: {
+        tags: ['Solicitações'],
+        summary: 'Listar solicitações aguardando assinatura da Direção',
+        security: [{ bearerAuth: [] }],
+        responses: {
+          '200': { description: 'Fila de solicitações aguardando formalização.' },
+          '401': { description: 'Token ausente ou inválido.' },
+          '403': { description: 'Apenas a Direção pode consultar a fila.' },
+        },
+      },
+    },
+    '/api/solicitacoes/{id}/dossie-consolidado': {
+      parameters: [{ $ref: '#/components/parameters/id' }],
+      get: {
+        tags: ['Solicitações'],
+        summary: 'Consultar dossiê consolidado para formalização',
+        security: [{ bearerAuth: [] }],
+        responses: {
+          '200': { description: 'Dados do aluno, curso, concedente, documentos, histórico e pareceres favoráveis.' },
+          '401': { description: 'Token ausente ou inválido.' },
+          '403': { description: 'Apenas a Direção pode consultar o dossiê.' },
+          '404': { description: 'Solicitação não encontrada.' },
+          '422': { description: 'A solicitação não está aguardando assinatura.' },
+        },
+      },
+    },
+    '/api/solicitacoes/{id}/documentos/{documentoId}/arquivo-formalizacao': {
+      parameters: [
+        { $ref: '#/components/parameters/id' },
+        {
+          name: 'documentoId',
+          in: 'path',
+          required: true,
+          schema: { type: 'integer', minimum: 1 },
+        },
+      ],
+      get: {
+        tags: ['Solicitações'],
+        summary: 'Visualizar PDF anexado para formalização',
+        security: [{ bearerAuth: [] }],
+        responses: {
+          '200': { description: 'PDF transmitido de forma autenticada.', content: { 'application/pdf': { schema: { type: 'string', format: 'binary' } } } },
+          '401': { description: 'Token ausente ou inválido.' },
+          '403': { description: 'Apenas a Direção pode visualizar os documentos.' },
+          '404': { description: 'Documento ou arquivo não encontrado.' },
+          '422': { description: 'A solicitação não está aguardando assinatura.' },
+        },
+      },
+    },
+    '/api/solicitacoes/{id}/formalizar': {
+      parameters: [{ $ref: '#/components/parameters/id' }],
+      post: {
+        tags: ['Solicitações'],
+        summary: 'Formalizar solicitação com assinatura simulada',
+        description: 'Registra a trilha de auditoria e transita por Formalizado até Em execução. A assinatura é apenas demonstrativa e não possui validade jurídica ou integração com o SEI.',
+        security: [{ bearerAuth: [] }],
+        requestBody: {
+          required: true,
+          content: {
+            'application/json': {
+              schema: {
+                type: 'object',
+                properties: { observacoes: { type: 'string', minLength: 1, maxLength: 2000 } },
+                required: ['observacoes'],
+              },
+            },
+          },
+        },
+        responses: {
+          '200': { description: 'Solicitação formalizada; o payload sinaliza a natureza demonstrativa da assinatura.' },
+          '400': { description: 'Observações ausentes ou inválidas.' },
+          '401': { description: 'Token ausente ou inválido.' },
+          '403': { description: 'Apenas a Direção pode formalizar solicitações.' },
+          '404': { description: 'Solicitação não encontrada.' },
+          '422': { description: 'Status inválido ou aprovações/documentos anteriores ausentes ou inválidos.' },
+        },
+      },
+    },
     '/api/solicitacoes/fila-equivalencia-equiparacao': {
       get: {
         tags: ['Solicitações'],

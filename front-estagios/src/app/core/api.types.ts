@@ -102,6 +102,22 @@ export interface SolicitacaoFilaAnaliseAcademica {
   curso: { id: number; nome: string } | null
 }
 
+export interface SolicitacaoFilaAssinatura {
+  id: number
+  modalidade: string
+  status: 'Aguardando assinatura'
+  criada_em: string
+  enviada_em: string | null
+  concedente_id: number | null
+  aluno: {
+    id: number
+    matricula: string
+    usuario: { id: number; nome: string }
+  }
+  curso: { id: number; nome: string } | null
+  concedente: { id: number; razao_social: string } | null
+}
+
 export type ItemChecklistPae =
   | 'descricao_atividades'
   | 'tecnicas_ferramentas'
@@ -142,6 +158,36 @@ export interface DossiePae extends Solicitacao {
   documentos: DocumentoDossiePae[]
   historico_status: HistoricoSolicitacao[]
   pareceres: ParecerPae[]
+}
+
+export interface HistoricoFormalizacao extends HistoricoSolicitacao {
+  autor?: { id: number; nome: string; perfil: string }
+}
+
+export interface ParecerFormalizacao extends ParecerPae {
+  avaliador?: { id: number; nome: string; perfil: string }
+}
+
+export interface DossieFormalizacao extends Solicitacao {
+  aluno: Aluno & {
+    usuario?: { id: number; nome: string; email: string }
+  }
+  curso: Curso | null
+  concedente: Concedente | null
+  documentos: DocumentoDossiePae[]
+  historico_status: HistoricoFormalizacao[]
+  pareceres: ParecerFormalizacao[]
+}
+
+export interface RespostaFormalizacao {
+  id: number
+  status: 'Em execução'
+  simulacao: {
+    academicaDemonstrativa: true
+    possuiValorJuridico: false
+    integraComSei: false
+    aviso: string
+  }
 }
 
 export type ResultadoParecerEquivalencia =

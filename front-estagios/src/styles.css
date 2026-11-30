@@ -810,13 +810,29 @@ a {
 }
 
 .status-badge[data-status='Aguardando correção'] {
-  color: #a34728;
-  background: #fff0e8;
+  color: #8a641c;
+  background: #fff5dc;
 }
 
 .status-badge[data-status='Enviado'] {
   color: #5b4aa0;
   background: #f0edff;
+}
+.status-badge[data-status='Em execução'] {
+  color: #0f553b;
+  background: #11ec9c;
+}
+.status-badge[data-status='Indeferido'] {
+  color: #250b0f;
+  background: #f82944;
+}
+.status-badge[data-status='Em análise acadêmica'] {
+  color: #8a641c;
+  background: #fff5dc;
+}
+.status-badge[data-status='Aguardando assinatura'] {
+  color: #8a641c;
+  background: #fff5dc;
 }
 
 .login-layout {
@@ -1009,6 +1025,12 @@ a {
 
 .status-dot[data-status='Enviado'] {
   background: #8574c8;
+}
+.status-dot[data-status='Em execução'] {
+  background: #146b4b;
+}
+.status-dot[data-status='Indeferido'] {
+  background: #b42a3c;
 }
 
 .detail-heading {

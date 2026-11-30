@@ -3,6 +3,7 @@ import {
   alunoGuard,
   authGuard,
   avaliadorAcademicoGuard,
+  direcaoGuard,
   gestorGuard,
   loginGuard,
   secretariaGuard,
@@ -20,6 +21,18 @@ export const routes: Routes = [
   { path: 'login', component: LoginComponent, canActivate: [loginGuard] },
   { path: 'dashboard', component: DashboardComponent, canActivate: [authGuard] },
   { path: 'triagem', component: TriagemComponent, canActivate: [authGuard, secretariaGuard] },
+  {
+    path: 'formalizacao-direcao/:id',
+    loadComponent: () => import('./pages/formalizacao-direcao.page')
+      .then((module) => module.FormalizacaoDirecaoPage),
+    canActivate: [authGuard, direcaoGuard],
+  },
+  {
+    path: 'formalizacao-direcao',
+    loadComponent: () => import('./pages/formalizacao-direcao.page')
+      .then((module) => module.FormalizacaoDirecaoPage),
+    canActivate: [authGuard, direcaoGuard],
+  },
   {
     path: 'avaliacao-pae/:id',
     component: AvaliacaoPaeComponent,

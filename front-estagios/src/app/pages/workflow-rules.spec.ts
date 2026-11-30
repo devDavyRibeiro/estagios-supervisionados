@@ -507,6 +507,7 @@ describe('workflow rules', () => {
       }])),
     }
     const auth = {
+      isDirecao: () => false,
       isSecretaria: () => false,
       isAvaliadorAcademico: () => false,
       isGestor: () => false,
