@@ -25,7 +25,8 @@
 } @else if (solicitacaoId()) {
   @if (carregandoDossie()) {
     <div class="loading-state"><span class="spinner"></span> Carregando dossiê...</div>
-  } @else if (dossie(); as item) {
+  }
+  @else if (dossie(); as item) {
     <section class="content-panel surface pae-dossier-summary">
       <div class="section-heading">
         <div>

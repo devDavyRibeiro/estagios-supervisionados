@@ -4,6 +4,7 @@ import type { AlunoCreate, AlunoUpdate } from '../src/schemas/aluno.schema.js'
 const mocks = vi.hoisted(() => ({
   create: vi.fn(),
   findByPk: vi.fn(),
+  findOne: vi.fn(),
   update: vi.fn(),
 }))
 
@@ -11,6 +12,7 @@ vi.mock('../src/models/Aluno.js', () => ({
   AlunoModel: {
     create: mocks.create,
     findByPk: mocks.findByPk,
+    findOne: mocks.findOne,
   },
 }))
 vi.mock('../src/models/Concedente.js', () => ({ ConcedenteModel: class ConcedenteModel {} }))
@@ -22,6 +24,16 @@ import { alunoService } from '../src/services/cadastro.service.js'
 afterEach(() => vi.clearAllMocks())
 
 describe('alunoService course rule', () => {
+  it('finds a student by the authenticated user id', async () => {
+    mocks.findOne.mockResolvedValue({ id: 21, usuario_id: 7 })
+
+    await alunoService.buscarPorUsuarioId(7)
+
+    expect(mocks.findOne).toHaveBeenCalledWith(expect.objectContaining({
+      where: { usuario_id: 7 },
+    }))
+  })
+
   it('creates a course-less student as irregular', async () => {
     mocks.create.mockResolvedValue({ id: 4 })
     const dados: AlunoCreate = {

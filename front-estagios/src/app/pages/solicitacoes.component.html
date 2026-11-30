@@ -29,9 +29,11 @@
       <label class="form-field request-modality">
         <span>Modalidade *</span>
         <select [value]="modalidadeNova()" (change)="alterarModalidade($event)">
+          @if(equivalencia()){
+            <option value="Equiparação Acadêmica">Eqxuiparação Acadêmica</option>
+          }
           <option value="Estágio Regular">Estágio Regular</option>
           <option value="Equivalência Profissional">Equivalência Profissional</option>
-          <option value="Equiparação Acadêmica">Equiparação Acadêmica</option>
         </select>
       </label>
 

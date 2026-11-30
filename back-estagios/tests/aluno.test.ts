@@ -2,6 +2,7 @@ import { afterEach, describe, expect, it, vi } from 'vitest'
 import type { NextFunction, Request, RequestHandler, Response } from 'express'
 import {
   atualizarAluno,
+  buscarAlunoMe,
   criarAluno,
 } from '../src/controllers/aluno.controller.js'
 import {
@@ -13,12 +14,14 @@ import {
 const mocks = vi.hoisted(() => ({
   criar: vi.fn(),
   atualizar: vi.fn(),
+  buscarPorUsuarioId: vi.fn(),
 }))
 
 vi.mock('../src/services/cadastro.service.js', () => ({
   alunoService: {
     listar: vi.fn(),
     buscar: vi.fn(),
+    buscarPorUsuarioId: mocks.buscarPorUsuarioId,
     criar: mocks.criar,
     atualizar: mocks.atualizar,
     excluir: vi.fn(),
@@ -54,6 +57,33 @@ function executarMiddleware(middleware: RequestHandler, body: unknown, query: un
 afterEach(() => vi.clearAllMocks())
 
 describe('alunos', () => {
+  it('busca o aluno vinculado ao usuário autenticado', async () => {
+    const aluno = { id: 21, usuario_id: 7 }
+    mocks.buscarPorUsuarioId.mockResolvedValue(aluno)
+    const res = responseMock()
+
+    await buscarAlunoMe({} as Request, {
+      ...res,
+      locals: { usuarioAutenticado: { id: 7 } },
+    } as Response)
+
+    expect(mocks.buscarPorUsuarioId).toHaveBeenCalledWith(7)
+    expect(res.status).toHaveBeenCalledWith(200)
+    expect(res.json).toHaveBeenCalledWith(aluno)
+  })
+
+  it('retorna 404 quando o usuário autenticado não tem cadastro de aluno', async () => {
+    mocks.buscarPorUsuarioId.mockResolvedValue(null)
+    const res = responseMock()
+
+    await buscarAlunoMe({} as Request, {
+      ...res,
+      locals: { usuarioAutenticado: { id: 7 } },
+    } as Response)
+
+    expect(res.status).toHaveBeenCalledWith(404)
+  })
+
   it.each(['Regular', 'Irregular'] as const)(
     'cria aluno com situação de matrícula %s',
     async (situacao_matricula) => {

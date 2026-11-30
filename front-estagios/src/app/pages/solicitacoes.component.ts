@@ -4,11 +4,15 @@ import { RouterLink } from '@angular/router'
 import { forkJoin } from 'rxjs'
 import { ApiService } from '../core/api.service'
 import { mensagemErro } from '../core/api-error'
-import type { Concedente, DocumentoSolicitacao, HistoricoSolicitacao, Solicitacao } from '../core/api.types'
+import type { Aluno, Concedente, Curso, DocumentoSolicitacao, HistoricoSolicitacao, Solicitacao } from '../core/api.types'
 
 interface SolicitacaoDetalhe extends Solicitacao {
   documentos: DocumentoSolicitacao[]
   historico_status: HistoricoSolicitacao[]
+}
+
+interface AlunoCurso extends Aluno{
+  curso?:Curso
 }
 
 interface CriarResposta {
@@ -50,6 +54,7 @@ export class SolicitacoesComponent implements OnInit {
   readonly enviando = signal(false)
   readonly erro = signal('')
   readonly sucesso = signal('')
+  readonly equivalencia = signal(false);
   readonly modalidadeNova = signal<ModalidadeSolicitacao>('Estágio Regular')
   readonly tipoDocumento = signal<TipoDocumentoSolicitacao>('TCE')
   readonly arquivoSelecionado = signal<File | null>(null)
@@ -71,6 +76,7 @@ export class SolicitacoesComponent implements OnInit {
 
   ngOnInit(): void {
     this.carregar()
+    this.buscarPermitirEquivalencia()
   }
 
   alternarCriacao(): void {
@@ -368,6 +374,24 @@ export class SolicitacoesComponent implements OnInit {
         this.erro.set(mensagemErro(error, 'Não foi possível carregar os detalhes da solicitação.'))
         this.carregandoDetalhe.set(false)
       },
+    })
+  }
+
+  private buscarPermitirEquivalencia(){
+    this.api.get<AlunoCurso>('/alunos/me').subscribe({
+      next:(aluno)=>{
+        if(!aluno.curso){
+          this.equivalencia.set(false)
+          return
+        }
+        this.equivalencia.set(aluno.curso.permite_equiparacao)
+        return
+      },
+      error:(error:unknown)=>{
+        this.erro.set(mensagemErro(error, 'Não foi possível carregar os detalhes de curso.'));
+        this.equivalencia.set(false)
+        return
+      }
     })
   }
 }

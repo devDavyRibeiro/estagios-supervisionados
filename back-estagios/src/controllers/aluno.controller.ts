@@ -19,6 +19,19 @@ export async function listarAlunos(_req: Request, res: Response): Promise<void> 
 export async function buscarAluno(req: Request, res: Response): Promise<void> {
   await buscarPorId(req, res, 'Aluno', alunoService.buscar)
 }
+export async function buscarAlunoMe(req: Request, res: Response): Promise<void> {
+  const usuario = res.locals.usuarioAutenticado as { id: number }
+  try {
+    const aluno = await alunoService.buscarPorUsuarioId(usuario.id)
+    if (!aluno) {
+      res.status(404).json({ erro: 'Registro de aluno não encontrado.' })
+      return
+    }
+    res.status(200).json(aluno)
+  } catch (error) {
+    responderErro(res, error, 'Não foi possível buscar aluno.')
+  }
+}
 
 export async function criarAluno(req: Request, res: Response): Promise<void> {
   try {

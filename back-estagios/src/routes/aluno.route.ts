@@ -2,6 +2,7 @@ import { Router } from 'express'
 import {
   atualizarAluno,
   buscarAluno,
+  buscarAlunoMe,
   criarAluno,
   excluirAluno,
   listarAlunos,
@@ -12,8 +13,8 @@ import {
   validarCriacaoAluno,
   validarFiltrosAluno,
 } from '../middlewares/aluno.middleware.js'
-
 export const alunoRouter = Router()
+alunoRouter.route('/me').get(autenticarJWT,autorizarPerfis('ALU'),buscarAlunoMe)
 alunoRouter.use(autenticarJWT, autorizarPerfis('ADM', 'SEC'))
 alunoRouter.route('/')
   .get(validarFiltrosAluno, listarAlunos)

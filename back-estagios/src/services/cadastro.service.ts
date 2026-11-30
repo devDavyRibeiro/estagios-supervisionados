@@ -41,6 +41,13 @@ export const alunoService = {
       CursoModel,
     ],
   }),
+  buscarPorUsuarioId: (usuarioId: number) => AlunoModel.findOne({
+    where: { usuario_id: usuarioId },
+    include: [
+      { model: UserModel, attributes: { exclude: ['senha_hash'] } },
+      CursoModel,
+    ],
+  }),
   criar: (dados: AlunoCreate) => AlunoModel.create({
     ...dados,
     matricula: dados.matricula ?? `EST-${randomUUID()}`,
