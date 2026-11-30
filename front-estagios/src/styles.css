@@ -2009,3 +2009,349 @@ a {
     width: 100%;
   }
 }
+
+.pae-queue-list {
+  display: flex;
+  flex-direction: column;
+  gap: 9px;
+}
+
+.pae-queue-card {
+  display: flex;
+  min-width: 0;
+  align-items: center;
+  gap: 14px;
+  padding: 16px;
+  text-decoration: none;
+  transition: border-color .16s ease, transform .16s ease;
+}
+
+.pae-queue-card:hover {
+  transform: translateY(-1px);
+  border-color: #e6aeb5;
+}
+
+.pae-queue-card:focus-visible,
+.pae-document-row button:focus-visible,
+.pae-decision-actions button:focus-visible,
+.pae-confirmation button:focus-visible,
+.pae-confirmation a:focus-visible,
+.pae-checklist input:focus-visible,
+.pae-checklist textarea:focus-visible,
+.pae-final-justification textarea:focus-visible {
+  outline: 3px solid #bf263a;
+  outline-offset: 3px;
+}
+
+.pae-queue-copy,
+.pae-document-copy {
+  display: flex;
+  min-width: 0;
+  flex: 1;
+  flex-direction: column;
+  gap: 4px;
+}
+
+.pae-queue-copy strong,
+.pae-document-copy strong {
+  color: #384457;
+  font-size: 11px;
+}
+
+.pae-queue-copy small,
+.pae-document-copy small {
+  color: #8d96a6;
+  font-size: 9px;
+  overflow-wrap: anywhere;
+}
+
+.pae-queue-arrow {
+  color: #a4acb9;
+  font-size: 21px;
+}
+
+.pae-dossier-summary,
+.pae-dossier-documents,
+.pae-previous-opinions,
+.pae-evaluation-panel {
+  margin-bottom: 17px;
+}
+
+.pae-dossier-facts {
+  grid-template-columns: repeat(3, minmax(0, 1fr));
+}
+
+.pae-activity-description {
+  grid-column: 1 / -1;
+}
+
+.pae-activity-description strong {
+  overflow-wrap: anywhere;
+  white-space: normal;
+}
+
+.pae-document-list,
+.pae-opinion-list {
+  display: flex;
+  flex-direction: column;
+  gap: 9px;
+}
+
+.pae-document-row {
+  display: flex;
+  min-width: 0;
+  align-items: center;
+  gap: 11px;
+  padding: 11px;
+  border: 1px solid #eceef3;
+  border-radius: 9px;
+}
+
+.pae-document-row .button {
+  flex: 0 0 auto;
+  min-height: 34px;
+  font-size: 9px;
+}
+
+.pae-opinion {
+  padding: 14px;
+  border: 1px solid #eceef3;
+  border-radius: 9px;
+}
+
+.pae-opinion-heading {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: 10px;
+}
+
+.pae-opinion-heading strong {
+  color: #a52234;
+  font-size: 11px;
+}
+
+.pae-opinion-heading small,
+.pae-opinion p,
+.pae-opinion details {
+  color: #7d8798;
+  font-size: 9px;
+  line-height: 1.6;
+}
+
+.pae-opinion p {
+  margin: 8px 0;
+  overflow-wrap: anywhere;
+}
+
+.pae-opinion summary {
+  cursor: pointer;
+  color: #a52234;
+}
+
+.pae-opinion ul {
+  padding-left: 18px;
+}
+
+.pae-checklist-category {
+  margin: 20px 0;
+}
+
+.pae-checklist-category h3 {
+  margin: 0 0 9px;
+  color: #a52234;
+  font-size: 14px;
+}
+
+.pae-checklist-item {
+  min-width: 0;
+  margin: 0 0 8px;
+  padding: 12px;
+  border: 1px solid #eceef3;
+  border-radius: 9px;
+}
+
+.pae-checklist-item legend {
+  max-width: 100%;
+  padding: 0 4px;
+  color: #465267;
+  font-size: 10px;
+  font-weight: 600;
+  overflow-wrap: anywhere;
+}
+
+.pae-checklist-options {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 10px 22px;
+}
+
+.pae-checklist-options label {
+  display: inline-flex;
+  align-items: center;
+  gap: 7px;
+  color: #737f92;
+  font-size: 9px;
+  cursor: pointer;
+}
+
+.pae-checklist-options input {
+  width: 15px;
+  height: 15px;
+  margin: 0;
+  accent-color: #b32639;
+}
+
+.pae-checklist-observation {
+  display: flex;
+  flex-direction: column;
+  gap: 6px;
+  margin-top: 11px;
+  color: #8f3542;
+  font-size: 9px;
+  font-weight: 600;
+}
+
+.pae-checklist-observation textarea,
+.pae-final-justification textarea {
+  width: 100%;
+  min-height: 60px;
+  padding: 9px 10px;
+  border: 1px solid #dfe3eb;
+  border-radius: 8px;
+  color: #384457;
+  background: #fff;
+  font: inherit;
+  font-size: 10px;
+  resize: vertical;
+}
+
+.pae-final-justification {
+  display: flex;
+  flex-direction: column;
+  gap: 7px;
+  margin: 18px 0 12px;
+  color: #465267;
+  font-size: 10px;
+  font-weight: 600;
+}
+
+.pae-final-justification textarea {
+  min-height: 95px;
+}
+
+.pae-final-justification small {
+  color: #929aaa;
+  font-size: 9px;
+  font-weight: 400;
+}
+
+.pae-pending-warning {
+  margin: 12px 0;
+}
+
+.pae-decision-actions {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 9px;
+  margin-top: 15px;
+}
+
+.button-success {
+  color: #fff;
+  background: #19805a;
+}
+
+.button-success:hover:not(:disabled) {
+  background: #146b4b;
+}
+
+.pae-dossier-not-found {
+  min-height: 260px;
+}
+
+.pae-modal-backdrop {
+  position: fixed;
+  z-index: 1100;
+  inset: 0;
+  display: grid;
+  padding: 18px;
+  place-items: center;
+  background: #182235b8;
+}
+
+.pae-confirmation {
+  width: min(100%, 470px);
+  padding: 24px;
+  text-align: center;
+}
+
+.pae-confirmation .empty-mark {
+  margin: 0 auto 12px;
+}
+
+.pae-confirmation h2 {
+  margin: 0 0 9px;
+  color: #a52234;
+  font-size: 18px;
+}
+
+.pae-confirmation p {
+  color: #798397;
+  font-size: 10px;
+  line-height: 1.6;
+}
+
+.pae-confirmation-actions {
+  display: flex;
+  justify-content: center;
+  gap: 9px;
+  margin-top: 18px;
+}
+
+@media (max-width: 760px) {
+  .pae-dossier-facts {
+    grid-template-columns: repeat(2, minmax(0, 1fr));
+  }
+
+  .pae-queue-card,
+  .pae-document-row {
+    flex-wrap: wrap;
+  }
+
+  .pae-document-row .button {
+    width: 100%;
+  }
+
+  .pae-decision-actions {
+    flex-direction: column;
+  }
+
+  .pae-decision-actions .button {
+    width: 100%;
+  }
+}
+
+@media (max-width: 480px) {
+  .pae-queue-card {
+    gap: 8px;
+    padding: 12px;
+  }
+
+  .pae-dossier-facts {
+    grid-template-columns: 1fr;
+  }
+
+  .pae-opinion-heading {
+    align-items: flex-start;
+    flex-direction: column;
+  }
+
+  .pae-confirmation-actions {
+    flex-direction: column-reverse;
+  }
+
+  .pae-confirmation-actions .button {
+    width: 100%;
+  }
+}

@@ -19,6 +19,13 @@
           </a>
         }
 
+        @if (auth.isAvaliadorAcademico()) {
+          <span class="nav-caption nav-caption-spaced">AVALIAÇÃO ACADÊMICA</span>
+          <a routerLink="/avaliacao-pae" routerLinkActive="active" (click)="fecharMenu()">
+            <span class="nav-icon">✓</span><span>Fila de análise do PAE</span><span class="nav-chevron">›</span>
+          </a>
+        }
+
         @if (auth.isGestor()) {
           <span class="nav-caption nav-caption-spaced">GESTÃO</span>
           <a routerLink="/cadastros/usuarios" routerLinkActive="active" (click)="fecharMenu()">

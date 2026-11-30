@@ -3,6 +3,7 @@ import { solicitacaoService } from '../services/solicitacao.service.js'
 import type {
   CriarSolicitacao,
   CriarSolicitacaoEquivalenciaEquiparacao,
+  AvaliarPae,
   MotivoTriagem,
   TipoDocumento,
 } from '../schemas/solicitacao.schema.js'
@@ -215,5 +216,61 @@ export async function indeferirSolicitacaoAdministrativamente(req: Request, res:
     ))
   } catch (error) {
     responderErroSolicitacao(res, error, 'Não foi possível indeferir a solicitação.')
+  }
+}
+
+export async function listarFilaAnaliseAcademica(_req: Request, res: Response): Promise<void> {
+  try {
+    res.status(200).json(await solicitacaoService.listarFilaAnaliseAcademica())
+  } catch (error) {
+    responderErroSolicitacao(res, error, 'Não foi possível carregar a fila de análise acadêmica.')
+  }
+}
+
+export async function buscarDossiePae(_req: Request, res: Response): Promise<void> {
+  const solicitacaoId = res.locals.solicitacaoId as number
+  try {
+    res.status(200).json(await solicitacaoService.buscarDossiePae(solicitacaoId))
+  } catch (error) {
+    responderErroSolicitacao(res, error, 'Não foi possível consultar o dossiê do PAE.')
+  }
+}
+
+export async function visualizarDocumentoAcademico(_req: Request, res: Response): Promise<void> {
+  const solicitacaoId = res.locals.solicitacaoId as number
+  const documentoId = res.locals.documentoId as number
+  try {
+    const arquivo = await solicitacaoService.buscarArquivoAnalise(solicitacaoId, documentoId)
+    res.type('application/pdf')
+    res.setHeader('Content-Disposition', `inline; filename*=UTF-8''${encodeURIComponent(arquivo.nome)}`)
+    res.sendFile(arquivo.caminho, (error) => {
+      if (!error) return
+      if (res.headersSent) {
+        console.error('Falha ao transmitir documento para avaliação acadêmica.', error)
+        return
+      }
+
+      const status = 'code' in error && error.code === 'ENOENT' ? 404 : 500
+      console.error('Falha ao transmitir documento para avaliação acadêmica.', error)
+      res.status(status).json({
+        erro: status === 404 ? 'O arquivo do documento não foi encontrado.' : 'Não foi possível transmitir o documento.',
+      })
+    })
+  } catch (error) {
+    responderErroSolicitacao(res, error, 'Não foi possível abrir o documento para avaliação acadêmica.')
+  }
+}
+
+export async function avaliarSolicitacaoPae(req: Request, res: Response): Promise<void> {
+  const solicitacaoId = res.locals.solicitacaoId as number
+  const usuario = res.locals.usuarioAutenticado as { id: number }
+  try {
+    res.status(200).json(await solicitacaoService.avaliarPae(
+      solicitacaoId,
+      usuario.id,
+      req.body as AvaliarPae,
+    ))
+  } catch (error) {
+    responderErroSolicitacao(res, error, 'Não foi possível registrar o parecer técnico-pedagógico.')
   }
 }

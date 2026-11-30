@@ -1,0 +1,44 @@
+<div class="pae-checklist">
+  @for (categoria of categorias; track categoria.titulo) {
+    <section class="pae-checklist-category" [attr.aria-label]="categoria.titulo">
+      <h3>{{ categoria.titulo }}</h3>
+      @for (criterio of categoria.criterios; track criterio.item) {
+        <fieldset class="pae-checklist-item">
+          <legend>{{ criterio.descricao }}</legend>
+          <div class="pae-checklist-options">
+            <label>
+              <input
+                type="radio"
+                [name]="'checklist-' + criterio.item"
+                [checked]="estado(criterio.item) === true"
+                (change)="alterarEstado(criterio.item, true)"
+              >
+              Conforme
+            </label>
+            <label>
+              <input
+                type="radio"
+                [name]="'checklist-' + criterio.item"
+                [checked]="estado(criterio.item) === false"
+                (change)="alterarEstado(criterio.item, false)"
+              >
+              Pendente ou incorreto
+            </label>
+          </div>
+          @if (estado(criterio.item) === false) {
+            <label class="pae-checklist-observation">
+              Observação para este critério
+              <textarea
+                rows="2"
+                maxlength="1000"
+                [value]="observacao(criterio.item)"
+                [attr.aria-label]="'Observação: ' + criterio.descricao"
+                (input)="alterarObservacao(criterio.item, $event)"
+              ></textarea>
+            </label>
+          }
+        </fieldset>
+      }
+    </section>
+  }
+</div>

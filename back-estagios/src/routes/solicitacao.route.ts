@@ -2,6 +2,8 @@ import { Router } from 'express'
 import {
   anexarDocumento,
   anexarDocumentoCorrecao,
+  avaliarSolicitacaoPae,
+  buscarDossiePae,
   buscarPendencias,
   buscarMinhaSolicitacao,
   criarSolicitacao,
@@ -12,8 +14,10 @@ import {
   indeferirSolicitacaoAdministrativamente,
   listarDocumentosConferencia,
   listarFilaConferencia,
+  listarFilaAnaliseAcademica,
   listarMinhasSolicitacoes,
   reenviarSolicitacao,
+  visualizarDocumentoAcademico,
   visualizarDocumentoConferencia,
 } from '../controllers/solicitacao.controller.js'
 import { autenticarJWT, autorizarPerfis } from '../middlewares/auth.middleware.js'
@@ -28,10 +32,41 @@ import {
 import {
   criarSolicitacaoEquivalenciaEquiparacaoSchema,
   criarSolicitacaoSchema,
+  avaliarPaeSchema,
   motivoTriagemSchema,
 } from '../schemas/solicitacao.schema.js'
 
 export const solicitacaoRouter = Router()
+
+solicitacaoRouter.get(
+  '/fila-analise-academica',
+  autenticarJWT,
+  autorizarPerfis('PROF', 'COORD'),
+  listarFilaAnaliseAcademica,
+)
+solicitacaoRouter.get(
+  '/:id/dossie-pae',
+  autenticarJWT,
+  autorizarPerfis('PROF', 'COORD'),
+  validarIdSolicitacao,
+  buscarDossiePae,
+)
+solicitacaoRouter.get(
+  '/:id/documentos/:documentoId/arquivo-academico',
+  autenticarJWT,
+  autorizarPerfis('PROF', 'COORD'),
+  validarIdSolicitacao,
+  validarIdDocumento,
+  visualizarDocumentoAcademico,
+)
+solicitacaoRouter.post(
+  '/:id/parecer-pae',
+  autenticarJWT,
+  autorizarPerfis('PROF', 'COORD'),
+  validarIdSolicitacao,
+  validarSchema(avaliarPaeSchema),
+  avaliarSolicitacaoPae,
+)
 
 solicitacaoRouter.get(
   '/fila-conferencia',

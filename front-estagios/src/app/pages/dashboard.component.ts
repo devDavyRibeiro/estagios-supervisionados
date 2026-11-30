@@ -11,6 +11,7 @@ import type {
   Concedente,
   Curso,
   Solicitacao,
+  SolicitacaoFilaAnaliseAcademica,
   SolicitacaoFilaConferencia,
 } from '../core/api.types'
 
@@ -36,10 +37,15 @@ export class DashboardComponent implements OnInit {
   readonly indicadores = signal<Indicador[]>([])
   readonly solicitacoes = signal<Solicitacao[]>([])
   readonly filaConferencia = signal<SolicitacaoFilaConferencia[]>([])
+  readonly filaAnaliseAcademica = signal<SolicitacaoFilaAnaliseAcademica[]>([])
 
   ngOnInit(): void {
     if (this.auth.isSecretaria()) {
       this.carregarPainelSecretaria()
+      return
+    }
+    if (this.auth.isAvaliadorAcademico()) {
+      this.carregarPainelAcademico()
       return
     }
     if (this.auth.isGestor()) {
@@ -69,6 +75,26 @@ export class DashboardComponent implements OnInit {
       },
       error: (error: unknown) => {
         this.erro.set(mensagemErro(error, 'Não foi possível carregar a fila da Secretaria.'))
+        this.carregando.set(false)
+      },
+    })
+  }
+
+  private carregarPainelAcademico(): void {
+    this.api.get<SolicitacaoFilaAnaliseAcademica[]>('/solicitacoes/fila-analise-academica').subscribe({
+      next: (fila) => {
+        this.filaAnaliseAcademica.set(fila)
+        this.indicadores.set([{
+          rotulo: 'Aguardando avaliação',
+          valor: fila.length,
+          detalhe: 'PAEs na fila acadêmica',
+          rota: '/avaliacao-pae',
+          icone: 'PA',
+        }])
+        this.carregando.set(false)
+      },
+      error: (error: unknown) => {
+        this.erro.set(mensagemErro(error, 'Não foi possível carregar a fila de análise acadêmica.'))
         this.carregando.set(false)
       },
     })

@@ -80,7 +80,66 @@ export interface DocumentoConferencia extends DocumentoSolicitacao {
 }
 
 export interface SolicitacaoCorrecao extends Solicitacao {
-  status: 'Aguardando correção' | 'Em conferência'
+  status: 'Aguardando correção' | 'Em conferência' | 'Em análise acadêmica'
   documentos: DocumentoSolicitacao[]
   motivo_pendencia: string | null
+  origem_pendencia: 'Secretaria' | 'Professor responsável' | 'Coordenação'
+  destino_apos_correcao: 'Em conferência' | 'Em análise acadêmica'
+}
+
+export interface SolicitacaoFilaAnaliseAcademica {
+  id: number
+  modalidade: string
+  status: 'Em análise acadêmica'
+  criada_em: string
+  enviada_em: string | null
+  concedente_id: number | null
+  aluno: {
+    id: number
+    matricula: string
+    usuario: { id: number; nome: string }
+  }
+  curso: { id: number; nome: string } | null
+}
+
+export type ItemChecklistPae =
+  | 'descricao_atividades'
+  | 'tecnicas_ferramentas'
+  | 'carga_horaria_vigencia'
+  | 'compatibilidade_ppc'
+  | 'alinhamento_datas_tce_pae'
+  | 'perfil_concedente'
+  | 'responsabilidade_seguro'
+
+export interface ChecklistPae {
+  item: ItemChecklistPae
+  conforme: boolean
+  observacao?: string
+}
+
+export interface DocumentoDossiePae extends DocumentoSolicitacao {
+  solicitacao_id: number
+  url_acesso: string | null
+}
+
+export interface ParecerPae {
+  id: number
+  solicitacao_id: number
+  avaliador_id: number
+  resultado: 'Deferido' | 'Aguardando correção'
+  justificativa: string
+  checklist: ChecklistPae[]
+  data: string
+  avaliador?: { id: number; nome: string }
+}
+
+export interface DossiePae extends Solicitacao {
+  aluno: Aluno & {
+    usuario?: { id: number; nome: string; email: string }
+  }
+  curso: Curso | null
+  concedente: Concedente | null
+  documentos: DocumentoDossiePae[]
+  historico_status: HistoricoSolicitacao[]
+  pareceres: ParecerPae[]
 }

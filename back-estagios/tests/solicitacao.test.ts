@@ -10,6 +10,7 @@ import { ConcedenteModel } from '../src/models/Concedente.js'
 import { CursoModel } from '../src/models/Curso.js'
 import { DocumentoModel } from '../src/models/Documento.js'
 import { HistoricoStatusModel } from '../src/models/HistoricoStatus.js'
+import { ParecerModel } from '../src/models/Parecer.js'
 import { SolicitacaoModel } from '../src/models/Solicitacao.js'
 import { UserModel } from '../src/models/User.js'
 
@@ -29,6 +30,7 @@ let usuarioRegularId: number
 let usuarioOutroId: number
 let usuarioSecretariaId: number
 let usuarioProfessorId: number
+let usuarioCoordenacaoId: number
 let alunoRegularId: number
 let cursoId: number
 let concedenteId: number
@@ -131,6 +133,41 @@ async function criarSolicitacaoAguardandoCorrecao(): Promise<number> {
   return solicitacaoId
 }
 
+async function criarSolicitacaoEmAnaliseAcademica(): Promise<number> {
+  const solicitacaoId = await criarSolicitacao()
+  await anexarDocumento(solicitacaoId, 'TCE')
+  await anexarDocumento(solicitacaoId, 'PAE')
+  await SolicitacaoModel.update({
+    status: 'Em análise acadêmica',
+    enviada_em: new Date('2026-11-28T12:00:00.000Z'),
+  }, { where: { id: solicitacaoId } })
+  await HistoricoStatusModel.create({
+    solicitacao_id: solicitacaoId,
+    status_anterior: 'Em conferência',
+    status_novo: 'Em análise acadêmica',
+    autor_id: usuarioSecretariaId,
+    motivo: 'Documentação conferida e aprovada pela Secretaria.',
+    data_hora: new Date('2026-11-29T12:00:00.000Z'),
+  })
+  return solicitacaoId
+}
+
+function checklistPae(conforme = true): Array<{
+  item: string
+  conforme: boolean
+  observacao?: string
+}> {
+  return [
+    { item: 'descricao_atividades', conforme },
+    { item: 'tecnicas_ferramentas', conforme },
+    { item: 'carga_horaria_vigencia', conforme },
+    { item: 'compatibilidade_ppc', conforme },
+    { item: 'alinhamento_datas_tce_pae', conforme },
+    { item: 'perfil_concedente', conforme },
+    { item: 'responsabilidade_seguro', conforme },
+  ]
+}
+
 beforeAll(async () => {
   process.env.DB_STORAGE = ':memory:'
   process.env.UPLOAD_DIR = join(diretorioTemporario, 'uploads')
@@ -160,6 +197,7 @@ beforeEach(async () => {
   mkdirSync(diretorioUploads, { recursive: true })
 
   await HistoricoStatusModel.destroy({ where: {} })
+  await ParecerModel.destroy({ where: {} })
   await DocumentoModel.destroy({ where: {} })
   await SolicitacaoModel.destroy({ where: {} })
   await AlunoModel.destroy({ where: {} })
@@ -206,6 +244,13 @@ beforeEach(async () => {
     perfil: 'PROF',
     ativo: true,
   })
+  const coordenacao = await UserModel.create({
+    nome: 'Coordenação',
+    email: 'coordenacao@example.test',
+    senha_hash: 'hash',
+    perfil: 'COORD',
+    ativo: true,
+  })
   const aluno = await AlunoModel.create({
     usuario_id: regular.id,
     matricula: '20260001',
@@ -223,6 +268,7 @@ beforeEach(async () => {
   usuarioOutroId = outro.id
   usuarioSecretariaId = secretaria.id
   usuarioProfessorId = professor.id
+  usuarioCoordenacaoId = coordenacao.id
   alunoRegularId = aluno.id
   cursoId = curso.id
   concedenteId = concedente.id
@@ -764,6 +810,8 @@ describe('solicitações de estágio regular', () => {
       const body = await propria.json() as {
         status: string
         motivo_pendencia: string
+        origem_pendencia: string
+        destino_apos_correcao: string
         documentos: Array<{ tipo: string; caminho_seguro?: string }>
       }
       const lista = await listaResponse.json() as Array<{ id: number; motivo_pendencia: string | null }>
@@ -774,6 +822,8 @@ describe('solicitações de estágio regular', () => {
       expect(propria.status).toBe(200)
       expect(body.status).toBe('Aguardando correção')
       expect(body.motivo_pendencia).toBe('Falta assinatura na página 3 do TCE.')
+      expect(body.origem_pendencia).toBe('Secretaria')
+      expect(body.destino_apos_correcao).toBe('Em conferência')
       expect(body.documentos.map(({ tipo }) => tipo)).toEqual(['TCE', 'PAE'])
       expect(body.documentos.every((documento) => !('caminho_seguro' in documento))).toBe(true)
       expect(lista.find(({ id }) => id === solicitacaoId)?.motivo_pendencia)
@@ -803,6 +853,56 @@ describe('solicitações de estágio regular', () => {
       })
     })
 
+    it('devolve correção do professor diretamente para avaliação acadêmica', async () => {
+      const solicitacaoId = await criarSolicitacaoEmAnaliseAcademica()
+      const parecerResponse = await fetch(`${baseUrl}/api/solicitacoes/${solicitacaoId}/parecer-pae`, {
+        method: 'POST',
+        headers: headers(usuarioProfessorId, 'PROF'),
+        body: JSON.stringify({
+          decisao: 'DEVOLVER',
+          checklist: checklistPae(false),
+          justificativa: 'As atividades do PAE não estão alinhadas ao projeto pedagógico do curso.',
+        }),
+      })
+      expect(parecerResponse.status).toBe(200)
+
+      await anexarDocumentoCorrecao(solicitacaoId, 'TCE')
+      await anexarDocumentoCorrecao(solicitacaoId, 'PAE')
+      const pendenciasResponse = await fetch(`${baseUrl}/api/solicitacoes/${solicitacaoId}/pendencias`, {
+        headers: headers(usuarioRegularId),
+      })
+      const pendencias = await pendenciasResponse.json() as {
+        origem_pendencia: string
+        destino_apos_correcao: string
+      }
+      const response = await fetch(`${baseUrl}/api/solicitacoes/${solicitacaoId}/reenviar`, {
+        method: 'POST',
+        headers: headers(usuarioRegularId),
+      })
+      const solicitacao = await SolicitacaoModel.findByPk(solicitacaoId)
+      const historico = await HistoricoStatusModel.findOne({
+        where: { solicitacao_id: solicitacaoId, status_novo: 'Em análise acadêmica' },
+        order: [['data_hora', 'DESC'], ['id', 'DESC']],
+      })
+
+      expect(pendenciasResponse.status).toBe(200)
+      expect(pendencias).toMatchObject({
+        origem_pendencia: 'Professor responsável',
+        destino_apos_correcao: 'Em análise acadêmica',
+      })
+      expect(response.status).toBe(200)
+      expect(solicitacao?.status).toBe('Em análise acadêmica')
+      expect(historico).toMatchObject({
+        status_anterior: 'Aguardando correção',
+        status_novo: 'Em análise acadêmica',
+        autor_id: usuarioRegularId,
+        motivo: 'Solicitação reenviada pelo aluno após correção de pendências',
+      })
+      expect(await HistoricoStatusModel.count({
+        where: { solicitacao_id: solicitacaoId, status_novo: 'Em conferência' },
+      })).toBe(0)
+    })
+
     it('rejeita upload de correção para solicitação de outro aluno', async () => {
       const solicitacaoId = await criarSolicitacaoAguardandoCorrecao()
       const response = await anexarDocumentoCorrecao(solicitacaoId, 'TCE', usuarioOutroId)
@@ -810,6 +910,171 @@ describe('solicitações de estágio regular', () => {
       expect(response.status).toBe(403)
       expect(await DocumentoModel.count({ where: { solicitacao_id: solicitacaoId } })).toBe(2)
       expect(readdirSync(join(diretorioTemporario, 'uploads'))).toHaveLength(2)
+    })
+  })
+
+  describe('avaliação técnico-pedagógica do PAE', () => {
+    it('restringe a fila e as deliberações a PROF e COORD', async () => {
+      const solicitacaoId = await criarSolicitacaoEmAnaliseAcademica()
+
+      for (const [usuarioId, perfil] of [
+        [usuarioRegularId, 'ALU'],
+        [usuarioSecretariaId, 'SEC'],
+      ] as const) {
+        const fila = await fetch(`${baseUrl}/api/solicitacoes/fila-analise-academica`, {
+          headers: headers(usuarioId, perfil),
+        })
+        const deliberacao = await fetch(`${baseUrl}/api/solicitacoes/${solicitacaoId}/parecer-pae`, {
+          method: 'POST',
+          headers: headers(usuarioId, perfil),
+          body: JSON.stringify({ decisao: 'APROVAR', checklist: checklistPae() }),
+        })
+        expect(fila.status).toBe(403)
+        expect(deliberacao.status).toBe(403)
+      }
+
+      const filaProfessor = await fetch(`${baseUrl}/api/solicitacoes/fila-analise-academica`, {
+        headers: headers(usuarioProfessorId, 'PROF'),
+      })
+      const filaCoordenacao = await fetch(`${baseUrl}/api/solicitacoes/fila-analise-academica`, {
+        headers: headers(usuarioCoordenacaoId, 'COORD'),
+      })
+      expect(filaProfessor.status).toBe(200)
+      expect(filaCoordenacao.status).toBe(200)
+      expect(await filaProfessor.json()).toMatchObject([{
+        id: solicitacaoId,
+        status: 'Em análise acadêmica',
+        aluno: { usuario: { nome: 'Aluno Regular' } },
+      }])
+    })
+
+    it('rejeita devolução sem justificativa textual', async () => {
+      const solicitacaoId = await criarSolicitacaoEmAnaliseAcademica()
+      const response = await fetch(`${baseUrl}/api/solicitacoes/${solicitacaoId}/parecer-pae`, {
+        method: 'POST',
+        headers: headers(usuarioProfessorId, 'PROF'),
+        body: JSON.stringify({ decisao: 'DEVOLVER', checklist: checklistPae(false) }),
+      })
+
+      expect(response.status).toBe(400)
+      expect((await SolicitacaoModel.findByPk(solicitacaoId))?.status).toBe('Em análise acadêmica')
+      expect(await ParecerModel.count({ where: { solicitacao_id: solicitacaoId } })).toBe(0)
+    })
+
+    it('rejeita deliberação fora do status Em análise acadêmica', async () => {
+      const solicitacaoId = await criarSolicitacao()
+      const response = await fetch(`${baseUrl}/api/solicitacoes/${solicitacaoId}/parecer-pae`, {
+        method: 'POST',
+        headers: headers(usuarioProfessorId, 'PROF'),
+        body: JSON.stringify({ decisao: 'APROVAR', checklist: checklistPae() }),
+      })
+
+      expect(response.status).toBe(409)
+      expect((await SolicitacaoModel.findByPk(solicitacaoId))?.status).toBe('Rascunho')
+      expect(await ParecerModel.count({ where: { solicitacao_id: solicitacaoId } })).toBe(0)
+    })
+
+    it('aprova todos os critérios e grava parecer e auditoria atomicamente', async () => {
+      const solicitacaoId = await criarSolicitacaoEmAnaliseAcademica()
+      const response = await fetch(`${baseUrl}/api/solicitacoes/${solicitacaoId}/parecer-pae`, {
+        method: 'POST',
+        headers: headers(usuarioProfessorId, 'PROF'),
+        body: JSON.stringify({ decisao: 'APROVAR', checklist: checklistPae() }),
+      })
+      const parecer = await ParecerModel.findOne({ where: { solicitacao_id: solicitacaoId } })
+      const historico = await HistoricoStatusModel.findOne({
+        where: { solicitacao_id: solicitacaoId, status_novo: 'Aguardando assinatura' },
+      })
+
+      expect(response.status).toBe(200)
+      expect((await SolicitacaoModel.findByPk(solicitacaoId))?.status).toBe('Aguardando assinatura')
+      expect(parecer).toMatchObject({
+        avaliador_id: usuarioProfessorId,
+        resultado: 'Deferido',
+        checklist: checklistPae(),
+      })
+      expect(historico).toMatchObject({
+        status_anterior: 'Em análise acadêmica',
+        status_novo: 'Aguardando assinatura',
+        autor_id: usuarioProfessorId,
+      })
+    })
+
+    it('devolve por incompatibilidade com justificativa em parecer e histórico', async () => {
+      const solicitacaoId = await criarSolicitacaoEmAnaliseAcademica()
+      const checklist = checklistPae()
+      checklist[3] = {
+        item: 'compatibilidade_ppc',
+        conforme: false,
+        observacao: 'Atividades sem relação com a área do curso.',
+      }
+      const response = await fetch(`${baseUrl}/api/solicitacoes/${solicitacaoId}/parecer-pae`, {
+        method: 'POST',
+        headers: headers(usuarioProfessorId, 'PROF'),
+        body: JSON.stringify({
+          decisao: 'DEVOLVER',
+          checklist,
+          justificativa: 'Readequar as atividades para que tenham aderência ao PPC e à matriz curricular.',
+        }),
+      })
+      const parecer = await ParecerModel.findOne({ where: { solicitacao_id: solicitacaoId } })
+      const historico = await HistoricoStatusModel.findOne({
+        where: { solicitacao_id: solicitacaoId, status_novo: 'Aguardando correção' },
+      })
+
+      expect(response.status).toBe(200)
+      expect((await SolicitacaoModel.findByPk(solicitacaoId))?.status).toBe('Aguardando correção')
+      expect(parecer).toMatchObject({
+        avaliador_id: usuarioProfessorId,
+        resultado: 'Aguardando correção',
+        justificativa: 'Readequar as atividades para que tenham aderência ao PPC e à matriz curricular.',
+        checklist,
+      })
+      expect(historico).toMatchObject({
+        status_anterior: 'Em análise acadêmica',
+        status_novo: 'Aguardando correção',
+        autor_id: usuarioProfessorId,
+        motivo: 'Readequar as atividades para que tenham aderência ao PPC e à matriz curricular.',
+      })
+    })
+
+    it('rejeita aprovação se um critério estiver marcado como incorreto', async () => {
+      const solicitacaoId = await criarSolicitacaoEmAnaliseAcademica()
+      const checklist = checklistPae()
+      checklist[0] = { item: 'descricao_atividades', conforme: false }
+      const response = await fetch(`${baseUrl}/api/solicitacoes/${solicitacaoId}/parecer-pae`, {
+        method: 'POST',
+        headers: headers(usuarioProfessorId, 'PROF'),
+        body: JSON.stringify({ decisao: 'APROVAR', checklist }),
+      })
+
+      expect(response.status).toBe(400)
+      expect((await SolicitacaoModel.findByPk(solicitacaoId))?.status).toBe('Em análise acadêmica')
+    })
+
+    it('entrega dossiê e acesso autenticado somente a PDFs TCE/PAE', async () => {
+      const solicitacaoId = await criarSolicitacaoEmAnaliseAcademica()
+      const response = await fetch(`${baseUrl}/api/solicitacoes/${solicitacaoId}/dossie-pae`, {
+        headers: headers(usuarioProfessorId, 'PROF'),
+      })
+      const dossie = await response.json() as {
+        curso: { nome: string }
+        documentos: Array<{ id: number; tipo: string; url_acesso: string; caminho_seguro?: string }>
+        pareceres: unknown[]
+      }
+
+      expect(response.status).toBe(200)
+      expect(dossie.curso.nome).toBe('Engenharia de Software')
+      expect(dossie.documentos.map(({ tipo }) => tipo)).toEqual(['TCE', 'PAE'])
+      expect(dossie.documentos.every((documento) => !('caminho_seguro' in documento))).toBe(true)
+      expect(dossie.pareceres).toHaveLength(0)
+
+      const documento = dossie.documentos[0]
+      const arquivo = await fetch(`${baseUrl}${documento.url_acesso}`, {
+        headers: { authorization: `Bearer ${token(usuarioProfessorId, 'PROF')}` },
+      })
+      expect(arquivo.status).toBe(200)
+      expect(arquivo.headers.get('content-type')).toContain('application/pdf')
     })
   })
 })

@@ -18,7 +18,7 @@ type TipoDocumentoCorrecao =
   | 'OUTRO'
 
 interface RespostaReenvio {
-  status: 'Em conferência'
+  status: 'Em conferência' | 'Em análise acadêmica'
   enviada_em: string
 }
 
@@ -200,6 +200,14 @@ export class CorrecaoSolicitacaoComponent implements OnInit, OnDestroy {
     return Number.isNaN(data.getTime()) ? '—' : data.toLocaleString('pt-BR')
   }
 
+  isRetornoAcademico(): boolean {
+    return this.solicitacao()?.destino_apos_correcao === 'Em análise acadêmica'
+  }
+
+  origemPendencia(): string {
+    return this.solicitacao()?.origem_pendencia ?? 'equipe responsável'
+  }
+
   abrirConfirmacao(): void {
     if (!this.podeReenviar()) return
     this.erro.set('')
@@ -232,7 +240,9 @@ export class CorrecaoSolicitacaoComponent implements OnInit, OnDestroy {
         } : atual)
         this.enviandoReenvio.set(false)
         this.mostrarConfirmacao.set(false)
-        this.sucesso.set('Solicitação reenviada para conferência.')
+        this.sucesso.set(resposta.status === 'Em análise acadêmica'
+          ? 'Solicitação reenviada para avaliação pedagógica.'
+          : 'Solicitação reenviada para conferência documental.')
         this.redirectTimer = setTimeout(() => {
           void this.router.navigate(['/dashboard'])
         }, 1200)

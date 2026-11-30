@@ -7,6 +7,7 @@ import { UserModel } from './models/User.js'
 import { SolicitacaoModel } from './models/Solicitacao.js'
 import { DocumentoModel } from './models/Documento.js'
 import { HistoricoStatusModel } from './models/HistoricoStatus.js'
+import { ParecerModel } from './models/Parecer.js'
 
 const configuredStorage = process.env.DB_STORAGE ?? 'database.sqlite'
 const storage = configuredStorage === ':memory:'
@@ -25,5 +26,6 @@ export const sequelize = new Sequelize({
     SolicitacaoModel,
     DocumentoModel,
     HistoricoStatusModel,
+    ParecerModel,
   ],
 })

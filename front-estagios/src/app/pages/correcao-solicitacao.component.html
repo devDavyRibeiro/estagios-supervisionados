@@ -2,7 +2,7 @@
   <div>
     <span class="eyebrow">ÁREA DO ALUNO · CORREÇÃO</span>
     <h1>Corrigir solicitação</h1>
-    <p>Consulte as pendências, anexe as versões corrigidas e reenvie para conferência.</p>
+    <p>Consulte as pendências, anexe as versões corrigidas e reenvie para a etapa responsável.</p>
   </div>
   <a class="button button-secondary" routerLink="/solicitacoes">Voltar às solicitações</a>
 </section>
@@ -21,9 +21,9 @@
     <section class="correction-reason" aria-labelledby="correction-reason-title">
       <span class="correction-reason-mark" aria-hidden="true">!</span>
       <div>
-        <span class="eyebrow">PENDÊNCIA INFORMADA PELA SECRETARIA</span>
+        <span class="eyebrow">PENDÊNCIA INFORMADA POR {{ origemPendencia() }}</span>
         <h2 id="correction-reason-title">A solicitação precisa de correção</h2>
-        <p>{{ item.motivo_pendencia || 'Consulte a Secretaria para obter os detalhes da pendência.' }}</p>
+        <p>{{ item.motivo_pendencia || 'Consulte a equipe responsável para obter os detalhes da pendência.' }}</p>
       </div>
     </section>
   } @else {
@@ -153,7 +153,7 @@
           [disabled]="!podeReenviar()"
           (click)="abrirConfirmacao()"
         >
-          Reenviar Solicitação para Conferência
+          {{ isRetornoAcademico() ? 'Reenviar Solicitação para Avaliação Pedagógica' : 'Reenviar Solicitação para Conferência' }}
         </button>
       </div>
     </section>
@@ -170,8 +170,16 @@
   <div class="correction-modal-backdrop">
     <section class="correction-confirmation surface" role="alertdialog" aria-modal="true" aria-labelledby="resend-title" aria-describedby="resend-description">
       <span class="empty-mark" aria-hidden="true">↗</span>
-      <h2 id="resend-title">Reenviar para conferência?</h2>
-      <p id="resend-description">Após o reenvio, os documentos não poderão mais ser alterados enquanto a Secretaria realiza uma nova conferência.</p>
+      <h2 id="resend-title">
+        {{ isRetornoAcademico() ? 'Reenviar para avaliação pedagógica?' : 'Reenviar para conferência?' }}
+      </h2>
+      <p id="resend-description">
+        @if (isRetornoAcademico()) {
+          Após o reenvio, a solicitação voltará à avaliação pedagógica sem passar novamente pela Secretaria.
+        } @else {
+          Após o reenvio, os documentos não poderão mais ser alterados enquanto a Secretaria realiza uma nova conferência.
+        }
+      </p>
       <div class="correction-confirmation-actions">
         <button
           class="button button-secondary"

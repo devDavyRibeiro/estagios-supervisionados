@@ -8,11 +8,13 @@ import { ConcedenteModel } from '../models/Concedente.js'
 import { CursoModel } from '../models/Curso.js'
 import { DocumentoModel } from '../models/Documento.js'
 import { HistoricoStatusModel } from '../models/HistoricoStatus.js'
+import { ParecerModel } from '../models/Parecer.js'
 import { SolicitacaoModel } from '../models/Solicitacao.js'
 import { UserModel } from '../models/User.js'
 import type {
   CriarSolicitacao,
   CriarSolicitacaoEquivalenciaEquiparacao,
+  AvaliarPae,
   TipoDocumento,
 } from '../schemas/solicitacao.schema.js'
 import { SolicitacaoError } from '../utils/solicitacao-error.js'
@@ -99,6 +101,15 @@ async function obterSolicitacaoEmConferencia(solicitacaoId: number, transaction?
   return solicitacao
 }
 
+async function obterSolicitacaoEmAnalise(solicitacaoId: number, transaction?: Transaction) {
+  const solicitacao = await SolicitacaoModel.findByPk(solicitacaoId, { transaction })
+  if (!solicitacao) throw new SolicitacaoError(404, 'Solicitação não encontrada.')
+  if (solicitacao.status !== 'Em análise acadêmica') {
+    throw new SolicitacaoError(409, 'A solicitação não está em análise acadêmica.')
+  }
+  return solicitacao
+}
+
 async function obterSolicitacaoDoAluno(
   solicitacaoId: number,
   usuarioId: number,
@@ -116,6 +127,38 @@ async function obterSolicitacaoDoAluno(
     throw new SolicitacaoError(403, 'Você não tem permissão para alterar esta solicitação.')
   }
   return solicitacao
+}
+
+async function obterDestinoAposCorrecao(solicitacaoId: number, transaction?: Transaction) {
+  const ultimaDevolucao = await HistoricoStatusModel.findOne({
+    where: { solicitacao_id: solicitacaoId, status_novo: 'Aguardando correção' },
+    order: [['data_hora', 'DESC'], ['id', 'DESC']],
+    transaction,
+  })
+  if (!ultimaDevolucao) {
+    throw new SolicitacaoError(409, 'Não foi possível identificar a origem da pendência no histórico.')
+  }
+
+  const autor = await UserModel.findByPk(ultimaDevolucao.autor_id, {
+    attributes: ['perfil'],
+    transaction,
+  })
+  if (autor?.perfil === 'PROF' || autor?.perfil === 'COORD') {
+    return {
+      ultimaDevolucao,
+      destino: 'Em análise acadêmica',
+      origem: autor.perfil === 'PROF' ? 'Professor responsável' : 'Coordenação',
+    } as const
+  }
+  if (autor?.perfil === 'SEC') {
+    return {
+      ultimaDevolucao,
+      destino: 'Em conferência',
+      origem: 'Secretaria',
+    } as const
+  }
+
+  throw new SolicitacaoError(409, 'Não foi possível identificar o perfil responsável pela pendência.')
 }
 
 async function resolverArquivoPrivado(caminhoSeguro: string): Promise<string> {
@@ -306,22 +349,21 @@ export const solicitacaoService = {
       throw new SolicitacaoError(422, 'A solicitação não está aguardando correção.')
     }
 
-    const [documentos, ultimaDevolucao] = await Promise.all([
+    const [documentos, etapaCorrecao] = await Promise.all([
       DocumentoModel.findAll({
         where: { solicitacao_id: solicitacao.id },
         attributes: ['id', 'tipo', 'nome_arquivo', 'enviado_por', 'data_envio'],
         order: [['data_envio', 'ASC'], ['id', 'ASC']],
       }),
-      HistoricoStatusModel.findOne({
-        where: { solicitacao_id: solicitacao.id, status_novo: 'Aguardando correção' },
-        order: [['data_hora', 'DESC'], ['id', 'DESC']],
-      }),
+      obterDestinoAposCorrecao(solicitacao.id),
     ])
 
     return {
       ...serializarRegistro(solicitacao),
       documentos: documentos.map(serializarRegistro),
-      motivo_pendencia: ultimaDevolucao?.motivo ?? null,
+      motivo_pendencia: etapaCorrecao.ultimaDevolucao.motivo,
+      origem_pendencia: etapaCorrecao.origem,
+      destino_apos_correcao: etapaCorrecao.destino,
     }
   },
 
@@ -350,9 +392,10 @@ export const solicitacaoService = {
       throw new SolicitacaoError(422, 'Anexe ao menos um documento comprobatório antes de reenviar.')
     }
 
+    const etapaCorrecao = await obterDestinoAposCorrecao(solicitacao.id, transaction)
     const dataEnvio = agora()
     const [atualizadas] = await SolicitacaoModel.update({
-      status: 'Em conferência',
+      status: etapaCorrecao.destino,
       enviada_em: dataEnvio,
     }, {
       where: { id: solicitacao.id, status: 'Aguardando correção' },
@@ -365,7 +408,7 @@ export const solicitacaoService = {
     await HistoricoStatusModel.create({
       solicitacao_id: solicitacao.id,
       status_anterior: 'Aguardando correção',
-      status_novo: 'Em conferência',
+      status_novo: etapaCorrecao.destino,
       autor_id: usuarioId,
       motivo: 'Solicitação reenviada pelo aluno após correção de pendências',
       data_hora: dataEnvio,
@@ -547,4 +590,136 @@ export const solicitacaoService = {
 
   indeferirAdministrativamente: (solicitacaoId: number, usuarioId: number, motivo: string) =>
     alterarStatusConferencia(solicitacaoId, usuarioId, 'Indeferido', motivo.trim()),
+
+  listarFilaAnaliseAcademica: async () => {
+    const solicitacoes = await SolicitacaoModel.findAll({
+      where: { status: 'Em análise acadêmica' },
+      attributes: ['id', 'modalidade', 'status', 'criada_em', 'enviada_em', 'concedente_id'],
+      include: [
+        {
+          model: AlunoModel,
+          attributes: ['id', 'matricula'],
+          include: [{ model: UserModel, attributes: ['id', 'nome'] }],
+        },
+        { model: CursoModel, attributes: ['id', 'nome'] },
+      ],
+      order: [['enviada_em', 'ASC'], ['id', 'ASC']],
+    })
+    return solicitacoes.map(serializarRegistro)
+  },
+
+  buscarDossiePae: async (solicitacaoId: number) => {
+    const solicitacao = await obterSolicitacaoEmAnalise(solicitacaoId)
+    const [
+      aluno,
+      curso,
+      concedente,
+      documentos,
+      historico,
+      pareceres,
+    ] = await Promise.all([
+      AlunoModel.findByPk(solicitacao.aluno_id, {
+        attributes: ['id', 'matricula', 'situacao_matricula'],
+        include: [{ model: UserModel, attributes: ['id', 'nome', 'email'] }],
+      }),
+      CursoModel.findByPk(solicitacao.curso_id),
+      solicitacao.concedente_id
+        ? ConcedenteModel.findByPk(solicitacao.concedente_id)
+        : Promise.resolve(null),
+      DocumentoModel.findAll({
+        where: { solicitacao_id: solicitacao.id },
+        attributes: ['id', 'solicitacao_id', 'tipo', 'nome_arquivo', 'data_envio'],
+        order: [['data_envio', 'ASC'], ['id', 'ASC']],
+      }),
+      HistoricoStatusModel.findAll({
+        where: { solicitacao_id: solicitacao.id },
+        order: [['data_hora', 'ASC'], ['id', 'ASC']],
+      }),
+      ParecerModel.findAll({
+        where: { solicitacao_id: solicitacao.id },
+        include: [{ model: UserModel, attributes: ['id', 'nome'] }],
+        order: [['data', 'ASC'], ['id', 'ASC']],
+      }),
+    ])
+
+    return {
+      ...serializarRegistro(solicitacao),
+      aluno: aluno ? serializarRegistro(aluno) : null,
+      curso: curso ? serializarRegistro(curso) : null,
+      concedente: concedente ? serializarRegistro(concedente) : null,
+      documentos: documentos.map((documento) => ({
+        ...serializarRegistro(documento),
+        url_acesso: ['TCE', 'PAE'].includes(documento.tipo)
+          ? `/api/solicitacoes/${solicitacao.id}/documentos/${documento.id}/arquivo-academico`
+          : null,
+      })),
+      historico_status: historico.map(serializarRegistro),
+      pareceres: pareceres.map(serializarRegistro),
+    }
+  },
+
+  buscarArquivoAnalise: async (solicitacaoId: number, documentoId: number) => {
+    const solicitacao = await obterSolicitacaoEmAnalise(solicitacaoId)
+    const documento = await DocumentoModel.findOne({
+      where: {
+        id: documentoId,
+        solicitacao_id: solicitacao.id,
+        tipo: { [Op.in]: ['TCE', 'PAE'] },
+      },
+    })
+    if (!documento) throw new SolicitacaoError(404, 'Documento TCE/PAE não encontrado.')
+
+    return {
+      caminho: await resolverArquivoPrivado(documento.caminho_seguro),
+      nome: basename(documento.nome_arquivo),
+    }
+  },
+
+  avaliarPae: async (solicitacaoId: number, usuarioId: number, dados: AvaliarPae) =>
+    sequelize.transaction(async (transaction) => {
+      const solicitacao = await obterSolicitacaoEmAnalise(solicitacaoId, transaction)
+      const aprovado = dados.decisao === 'APROVAR'
+      const statusNovo = aprovado ? 'Aguardando assinatura' : 'Aguardando correção'
+      const resultado = aprovado ? 'Deferido' : 'Aguardando correção'
+      const justificativa = aprovado
+        ? dados.justificativa?.trim() || 'Checklist técnico-pedagógico conforme; PAE aprovado para assinatura.'
+        : dados.justificativa
+      const data = new Date()
+
+      const [atualizadas] = await SolicitacaoModel.update(
+        { status: statusNovo },
+        {
+          where: { id: solicitacao.id, status: 'Em análise acadêmica' },
+          transaction,
+        },
+      )
+      if (atualizadas !== 1) {
+        throw new SolicitacaoError(409, 'A solicitação não está mais em análise acadêmica.')
+      }
+
+      const parecer = await ParecerModel.create({
+        solicitacao_id: solicitacao.id,
+        avaliador_id: usuarioId,
+        resultado,
+        justificativa,
+        checklist: dados.checklist,
+        data,
+      }, { transaction })
+
+      await HistoricoStatusModel.create({
+        solicitacao_id: solicitacao.id,
+        status_anterior: 'Em análise acadêmica',
+        status_novo: statusNovo,
+        autor_id: usuarioId,
+        motivo: justificativa,
+        data_hora: data,
+      }, { transaction })
+
+      const atualizada = await SolicitacaoModel.findByPk(solicitacao.id, { transaction })
+      if (!atualizada) throw new SolicitacaoError(404, 'Solicitação não encontrada.')
+      return {
+        ...serializarRegistro(atualizada),
+        parecer: serializarRegistro(parecer),
+      }
+    }),
 }

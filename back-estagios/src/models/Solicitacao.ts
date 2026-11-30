@@ -17,6 +17,7 @@ import { ConcedenteModel } from './Concedente.js'
 import { CursoModel } from './Curso.js'
 import { DocumentoModel } from './Documento.js'
 import { HistoricoStatusModel } from './HistoricoStatus.js'
+import { ParecerModel } from './Parecer.js'
 
 @Table({ tableName: 'solicitacoes', timestamps: false })
 export class SolicitacaoModel extends Model {
@@ -82,4 +83,7 @@ export class SolicitacaoModel extends Model {
 
   @HasMany(() => HistoricoStatusModel, 'solicitacao_id')
   declare historico_status?: HistoricoStatusModel[]
+
+  @HasMany(() => ParecerModel, 'solicitacao_id')
+  declare pareceres?: ParecerModel[]
 }

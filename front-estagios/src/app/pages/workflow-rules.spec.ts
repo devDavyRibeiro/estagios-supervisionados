@@ -7,6 +7,7 @@ import { vi } from 'vitest'
 import { ApiService } from '../core/api.service'
 import { AuthService } from '../core/auth.service'
 import { authInterceptor } from '../core/auth.interceptor'
+import { AvaliacaoPaeComponent } from './avaliacao-pae.component'
 import { CrudPageComponent } from './crud-page.component'
 import { CorrecaoSolicitacaoComponent } from './correcao-solicitacao.component'
 import { DashboardComponent } from './dashboard.component'
@@ -374,6 +375,8 @@ describe('workflow rules', () => {
       enviada_em: '2026-11-28T10:00:00.000Z',
       documentos,
       motivo_pendencia: 'Falta assinatura na página 3 do TCE.',
+      origem_pendencia: 'Secretaria',
+      destino_apos_correcao: 'Em conferência',
     }
     const documentoCorrigido = {
       id: 10,
@@ -428,10 +431,63 @@ describe('workflow rules', () => {
     component.confirmarReenvio()
     expect(api.post).toHaveBeenCalledWith('/solicitacoes/13/reenviar', {})
     expect(component.solicitacao()?.status).toBe('Em conferência')
+    expect(component.isRetornoAcademico()).toBe(false)
     await vi.advanceTimersByTimeAsync(1200)
     expect(navigate).toHaveBeenCalledWith(['/dashboard'])
     fixture.destroy()
     vi.useRealTimers()
+  })
+
+  it('resends a professor correction directly to academic evaluation', async () => {
+    const api = {
+      get: vi.fn(() => of({
+        id: 21,
+        modalidade: 'Estágio Regular',
+        status: 'Aguardando correção',
+        concedente_id: 12,
+        responsavel_seguro: 'Concedente',
+        descricao_atividade: null,
+        carga_horaria_solicitada: null,
+        criada_em: '2026-11-27T00:00:00.000Z',
+        enviada_em: '2026-11-28T10:00:00.000Z',
+        documentos: [
+          { id: 31, tipo: 'TCE', nome_arquivo: 'tce-corrigido.pdf', data_envio: '2026-11-29T10:00:00.000Z' },
+          { id: 32, tipo: 'PAE', nome_arquivo: 'pae-corrigido.pdf', data_envio: '2026-11-29T10:01:00.000Z' },
+        ],
+        motivo_pendencia: 'Alinhar o plano de atividades ao PPC.',
+        origem_pendencia: 'Professor responsável',
+        destino_apos_correcao: 'Em análise acadêmica',
+      })),
+      post: vi.fn(() => of({
+        status: 'Em análise acadêmica',
+        enviada_em: '2026-11-29T10:02:00.000Z',
+      })),
+    }
+    await TestBed.configureTestingModule({
+      imports: [CorrecaoSolicitacaoComponent],
+      providers: [
+        provideRouter([]),
+        {
+          provide: ActivatedRoute,
+          useValue: { snapshot: { paramMap: convertToParamMap({ id: '21' }) } },
+        },
+        { provide: ApiService, useValue: api },
+      ],
+    }).compileComponents()
+
+    const fixture = TestBed.createComponent(CorrecaoSolicitacaoComponent)
+    fixture.detectChanges()
+    const component = fixture.componentInstance
+
+    expect(component.isRetornoAcademico()).toBe(true)
+    expect(fixture.nativeElement.textContent).toContain('PENDÊNCIA INFORMADA POR Professor responsável')
+    expect(fixture.nativeElement.textContent).toContain('Reenviar Solicitação para Avaliação Pedagógica')
+    component.confirmarReenvio()
+
+    expect(api.post).toHaveBeenCalledWith('/solicitacoes/21/reenviar', {})
+    expect(component.solicitacao()?.status).toBe('Em análise acadêmica')
+    expect(component.sucesso()).toBe('Solicitação reenviada para avaliação pedagógica.')
+    fixture.destroy()
   })
 
   it('shows return reasons for pending requests on the student dashboard', async () => {
@@ -451,6 +507,7 @@ describe('workflow rules', () => {
     }
     const auth = {
       isSecretaria: () => false,
+      isAvaliadorAcademico: () => false,
       isGestor: () => false,
       isAluno: () => true,
       usuario: () => ({ nome: 'Ana Aluna' }),
@@ -469,6 +526,96 @@ describe('workflow rules', () => {
     fixture.detectChanges()
     expect(fixture.nativeElement.querySelector('.dashboard-pending-reason')?.textContent)
       .toContain('Falta assinatura na página 3 do TCE.')
+    fixture.destroy()
+  })
+
+  it('requires all checklist criteria and a technical reason before returning an academic review', async () => {
+    const filaItem = {
+      id: 17,
+      modalidade: 'Estágio Regular',
+      status: 'Em análise acadêmica',
+      criada_em: '2026-11-27T00:00:00.000Z',
+      enviada_em: '2026-11-28T10:00:00.000Z',
+      concedente_id: 12,
+      aluno: { id: 7, matricula: '20260007', usuario: { id: 21, nome: 'Ana Aluna' } },
+      curso: { id: 3, nome: 'Sistemas' },
+    }
+    const dossie = {
+      id: 17,
+      modalidade: 'Estágio Regular',
+      status: 'Em análise acadêmica',
+      concedente_id: 12,
+      responsavel_seguro: 'Concedente',
+      descricao_atividade: null,
+      carga_horaria_solicitada: null,
+      criada_em: '2026-11-27T00:00:00.000Z',
+      enviada_em: '2026-11-28T10:00:00.000Z',
+      aluno: {
+        id: 7,
+        usuario_id: 21,
+        matricula: '20260007',
+        curso_id: 3,
+        situacao_matricula: 'Regular',
+        usuario: { id: 21, nome: 'Ana Aluna', email: 'ana@example.test' },
+      },
+      curso: { id: 3, nome: 'Sistemas', carga_horaria_estagio: 300, permite_equiparacao: false },
+      concedente: null,
+      documentos: [],
+      historico_status: [],
+      pareceres: [],
+    }
+    const api = {
+      get: vi.fn((path: string) => of(
+        path === '/solicitacoes/fila-analise-academica' ? [filaItem] : dossie,
+      )),
+      post: vi.fn(() => of({
+        status: 'Aguardando correção',
+        parecer: { id: 9 },
+      })),
+    }
+    await TestBed.configureTestingModule({
+      imports: [AvaliacaoPaeComponent],
+      providers: [
+        provideRouter([]),
+        {
+          provide: ActivatedRoute,
+          useValue: { snapshot: { paramMap: convertToParamMap({ id: '17' }) } },
+        },
+        { provide: ApiService, useValue: api },
+      ],
+    }).compileComponents()
+
+    const fixture = TestBed.createComponent(AvaliacaoPaeComponent)
+    fixture.detectChanges()
+    const component = fixture.componentInstance
+    expect(api.get).toHaveBeenCalledWith('/solicitacoes/17/dossie-pae')
+
+    component.atualizarChecklist(component.checklist().map((criterio) => ({
+      ...criterio,
+      conforme: true,
+    })))
+    expect(component.podeAprovar()).toBe(true)
+
+    component.atualizarChecklist(component.checklist().map((criterio) => ({
+      ...criterio,
+      conforme: criterio.item === 'compatibilidade_ppc' ? false : criterio.conforme,
+    })))
+    expect(component.podeAprovar()).toBe(false)
+    expect(component.podeDevolver()).toBe(false)
+
+    component.justificativa.set('Readequar as atividades para aderirem ao PPC do curso.')
+    expect(component.podeDevolver()).toBe(true)
+    component.abrirConfirmacao('DEVOLVER')
+    component.confirmarParecer()
+
+    expect(api.post).toHaveBeenCalledWith('/solicitacoes/17/parecer-pae', expect.objectContaining({
+      decisao: 'DEVOLVER',
+      justificativa: 'Readequar as atividades para aderirem ao PPC do curso.',
+      checklist: expect.arrayContaining([
+        { item: 'compatibilidade_ppc', conforme: false },
+      ]),
+    }))
+    expect(component.dossie()?.status).toBe('Aguardando correção')
     fixture.destroy()
   })
 

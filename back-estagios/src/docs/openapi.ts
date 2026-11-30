@@ -444,6 +444,112 @@ export const openApiSpec = {
         },
       },
     },
+    '/api/solicitacoes/fila-analise-academica': {
+      get: {
+        tags: ['Solicitações'],
+        summary: 'Listar solicitações em análise acadêmica',
+        security: [{ bearerAuth: [] }],
+        responses: {
+          '200': { description: 'Fila acadêmica com dados resumidos do aluno e do curso.' },
+          '401': { description: 'Token ausente ou inválido.' },
+          '403': { description: 'Apenas PROF ou COORD pode consultar a fila.' },
+        },
+      },
+    },
+    '/api/solicitacoes/{id}/dossie-pae': {
+      parameters: [{ $ref: '#/components/parameters/id' }],
+      get: {
+        tags: ['Solicitações'],
+        summary: 'Consultar dossiê para avaliação do PAE',
+        security: [{ bearerAuth: [] }],
+        responses: {
+          '200': { description: 'Dados do aluno, curso, concedente, documentos, auditoria e pareceres prévios.' },
+          '401': { description: 'Token ausente ou inválido.' },
+          '403': { description: 'Apenas PROF ou COORD pode consultar o dossiê.' },
+          '404': { description: 'Solicitação não encontrada.' },
+          '409': { description: 'A solicitação não está em análise acadêmica.' },
+        },
+      },
+    },
+    '/api/solicitacoes/{id}/documentos/{documentoId}/arquivo-academico': {
+      parameters: [
+        { $ref: '#/components/parameters/id' },
+        {
+          name: 'documentoId',
+          in: 'path',
+          required: true,
+          schema: { type: 'integer', minimum: 1 },
+        },
+      ],
+      get: {
+        tags: ['Solicitações'],
+        summary: 'Visualizar PDF TCE ou PAE para avaliação acadêmica',
+        security: [{ bearerAuth: [] }],
+        responses: {
+          '200': { description: 'PDF transmitido de forma autenticada.', content: { 'application/pdf': { schema: { type: 'string', format: 'binary' } } } },
+          '401': { description: 'Token ausente ou inválido.' },
+          '403': { description: 'Apenas PROF ou COORD pode visualizar os documentos.' },
+          '404': { description: 'Documento ou arquivo não encontrado.' },
+          '409': { description: 'A solicitação não está em análise acadêmica.' },
+        },
+      },
+    },
+    '/api/solicitacoes/{id}/parecer-pae': {
+      parameters: [{ $ref: '#/components/parameters/id' }],
+      post: {
+        tags: ['Solicitações'],
+        summary: 'Registrar parecer técnico-pedagógico do PAE',
+        security: [{ bearerAuth: [] }],
+        requestBody: {
+          required: true,
+          content: {
+            'application/json': {
+              schema: {
+                type: 'object',
+                properties: {
+                  decisao: { type: 'string', enum: ['APROVAR', 'DEVOLVER'] },
+                  checklist: {
+                    type: 'array',
+                    minItems: 7,
+                    maxItems: 7,
+                    items: {
+                      type: 'object',
+                      properties: {
+                        item: {
+                          type: 'string',
+                          enum: [
+                            'descricao_atividades',
+                            'tecnicas_ferramentas',
+                            'carga_horaria_vigencia',
+                            'compatibilidade_ppc',
+                            'alinhamento_datas_tce_pae',
+                            'perfil_concedente',
+                            'responsabilidade_seguro',
+                          ],
+                        },
+                        conforme: { type: 'boolean' },
+                        observacao: { type: 'string', maxLength: 1000 },
+                      },
+                      required: ['item', 'conforme'],
+                    },
+                  },
+                  justificativa: { type: 'string', minLength: 5, maxLength: 2000 },
+                },
+                required: ['decisao', 'checklist'],
+              },
+            },
+          },
+        },
+        responses: {
+          '200': { description: 'Parecer, transição de status e auditoria registrados atomicamente.' },
+          '400': { description: 'Decisão, checklist ou justificativa inválidos.' },
+          '401': { description: 'Token ausente ou inválido.' },
+          '403': { description: 'Apenas PROF ou COORD pode deliberar.' },
+          '404': { description: 'Solicitação não encontrada.' },
+          '409': { description: 'A solicitação não está em análise acadêmica.' },
+        },
+      },
+    },
     '/api/solicitacoes/fila-conferencia': {
       get: {
         tags: ['Solicitações'],
@@ -709,11 +815,11 @@ export const openApiSpec = {
       parameters: [{ $ref: '#/components/parameters/id' }],
       post: {
         tags: ['Solicitações'],
-        summary: 'Reenviar solicitação corrigida para conferência',
-        description: 'Exige os documentos obrigatórios da modalidade e grava status, data de envio e auditoria atomicamente.',
+        summary: 'Reenviar solicitação corrigida para a etapa responsável',
+        description: 'Exige os documentos obrigatórios da modalidade. Correções de pendência da Secretaria retornam para Em conferência; correções de parecer acadêmico retornam para Em análise acadêmica, com auditoria atômica.',
         security: [{ bearerAuth: [] }],
         responses: {
-          '200': { description: 'Status atualizado para Em conferência com histórico de auditoria.' },
+          '200': { description: 'Status atualizado para Em conferência ou Em análise acadêmica conforme a origem da pendência, com histórico de auditoria.' },
           '401': { description: 'Token ausente ou inválido.' },
           '403': { description: 'Solicitação pertence a outro aluno.' },
           '404': { description: 'Solicitação não encontrada.' },
