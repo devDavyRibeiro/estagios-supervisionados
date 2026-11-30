@@ -14,6 +14,7 @@ import { UserModel } from '../models/User.js'
 import type {
   CriarSolicitacao,
   CriarSolicitacaoEquivalenciaEquiparacao,
+  AvaliarEquivalencia,
   AvaliarPae,
   TipoDocumento,
 } from '../schemas/solicitacao.schema.js'
@@ -26,6 +27,10 @@ const tiposDocumentoComprobatorio = new Set([
   'DESCRICAO_TECNICA',
   'RELATORIO_ORIENTADOR',
   'OUTRO',
+])
+const modalidadesAnaliseEquivalencia = new Set([
+  'Equivalência Profissional',
+  'Equiparação Acadêmica',
 ])
 const agora = (): Date => new Date()
 
@@ -106,6 +111,25 @@ async function obterSolicitacaoEmAnalise(solicitacaoId: number, transaction?: Tr
   if (!solicitacao) throw new SolicitacaoError(404, 'Solicitação não encontrada.')
   if (solicitacao.status !== 'Em análise acadêmica') {
     throw new SolicitacaoError(409, 'A solicitação não está em análise acadêmica.')
+  }
+  return solicitacao
+}
+
+async function obterSolicitacaoPaeEmAnalise(solicitacaoId: number, transaction?: Transaction) {
+  const solicitacao = await obterSolicitacaoEmAnalise(solicitacaoId, transaction)
+  if (solicitacao.modalidade !== 'Estágio Regular') {
+    throw new SolicitacaoError(404, 'Solicitação de estágio regular não encontrada para avaliação do PAE.')
+  }
+  return solicitacao
+}
+
+async function obterSolicitacaoEquivalenciaEmAnalise(
+  solicitacaoId: number,
+  transaction?: Transaction,
+) {
+  const solicitacao = await obterSolicitacaoEmAnalise(solicitacaoId, transaction)
+  if (!modalidadesAnaliseEquivalencia.has(solicitacao.modalidade)) {
+    throw new SolicitacaoError(404, 'Solicitação de equivalência/equiparação não encontrada.')
   }
   return solicitacao
 }
@@ -593,7 +617,7 @@ export const solicitacaoService = {
 
   listarFilaAnaliseAcademica: async () => {
     const solicitacoes = await SolicitacaoModel.findAll({
-      where: { status: 'Em análise acadêmica' },
+      where: { status: 'Em análise acadêmica', modalidade: 'Estágio Regular' },
       attributes: ['id', 'modalidade', 'status', 'criada_em', 'enviada_em', 'concedente_id'],
       include: [
         {
@@ -609,7 +633,7 @@ export const solicitacaoService = {
   },
 
   buscarDossiePae: async (solicitacaoId: number) => {
-    const solicitacao = await obterSolicitacaoEmAnalise(solicitacaoId)
+    const solicitacao = await obterSolicitacaoPaeEmAnalise(solicitacaoId)
     const [
       aluno,
       curso,
@@ -659,7 +683,7 @@ export const solicitacaoService = {
   },
 
   buscarArquivoAnalise: async (solicitacaoId: number, documentoId: number) => {
-    const solicitacao = await obterSolicitacaoEmAnalise(solicitacaoId)
+    const solicitacao = await obterSolicitacaoPaeEmAnalise(solicitacaoId)
     const documento = await DocumentoModel.findOne({
       where: {
         id: documentoId,
@@ -677,13 +701,16 @@ export const solicitacaoService = {
 
   avaliarPae: async (solicitacaoId: number, usuarioId: number, dados: AvaliarPae) =>
     sequelize.transaction(async (transaction) => {
-      const solicitacao = await obterSolicitacaoEmAnalise(solicitacaoId, transaction)
+      const solicitacao = await obterSolicitacaoPaeEmAnalise(solicitacaoId, transaction)
       const aprovado = dados.decisao === 'APROVAR'
       const statusNovo = aprovado ? 'Aguardando assinatura' : 'Aguardando correção'
       const resultado = aprovado ? 'Deferido' : 'Aguardando correção'
       const justificativa = aprovado
-        ? dados.justificativa?.trim() || 'Checklist técnico-pedagógico conforme; PAE aprovado para assinatura.'
-        : dados.justificativa
+        ? 'Checklist técnico-pedagógico conforme; PAE aprovado para assinatura.'
+        : dados.checklist
+          .filter((criterio) => !criterio.conforme)
+          .map((criterio) => `${criterio.item}: ${criterio.observacao?.trim() ?? ''}`)
+          .join('\n')
       const data = new Date()
 
       const [atualizadas] = await SolicitacaoModel.update(
@@ -722,4 +749,146 @@ export const solicitacaoService = {
         parecer: serializarRegistro(parecer),
       }
     }),
+
+  listarFilaEquivalenciaEquiparacao: async () => {
+    const solicitacoes = await SolicitacaoModel.findAll({
+      where: {
+        status: 'Em análise acadêmica',
+        modalidade: { [Op.in]: Array.from(modalidadesAnaliseEquivalencia) },
+      },
+      attributes: [
+        'id',
+        'modalidade',
+        'status',
+        'criada_em',
+        'enviada_em',
+        'descricao_atividade',
+        'carga_horaria_solicitada',
+      ],
+      include: [
+        {
+          model: AlunoModel,
+          attributes: ['id', 'matricula'],
+          include: [{ model: UserModel, attributes: ['id', 'nome'] }],
+        },
+        { model: CursoModel, attributes: ['id', 'nome'] },
+      ],
+      order: [['enviada_em', 'ASC'], ['id', 'ASC']],
+    })
+    return solicitacoes.map(serializarRegistro)
+  },
+
+  buscarDossieEquivalencia: async (solicitacaoId: number) => {
+    const solicitacao = await obterSolicitacaoEquivalenciaEmAnalise(solicitacaoId)
+    const [aluno, curso, documentos, historico, pareceres] = await Promise.all([
+      AlunoModel.findByPk(solicitacao.aluno_id, {
+        attributes: ['id', 'matricula', 'situacao_matricula'],
+        include: [{ model: UserModel, attributes: ['id', 'nome', 'email'] }],
+      }),
+      CursoModel.findByPk(solicitacao.curso_id),
+      DocumentoModel.findAll({
+        where: { solicitacao_id: solicitacao.id },
+        attributes: ['id', 'solicitacao_id', 'tipo', 'nome_arquivo', 'data_envio'],
+        order: [['data_envio', 'ASC'], ['id', 'ASC']],
+      }),
+      HistoricoStatusModel.findAll({
+        where: { solicitacao_id: solicitacao.id },
+        order: [['data_hora', 'ASC'], ['id', 'ASC']],
+      }),
+      ParecerModel.findAll({
+        where: { solicitacao_id: solicitacao.id },
+        include: [{ model: UserModel, attributes: ['id', 'nome'] }],
+        order: [['data', 'ASC'], ['id', 'ASC']],
+      }),
+    ])
+
+    return {
+      ...serializarRegistro(solicitacao),
+      aluno: aluno ? serializarRegistro(aluno) : null,
+      curso: curso ? serializarRegistro(curso) : null,
+      documentos: documentos.map((documento) => ({
+        ...serializarRegistro(documento),
+        url_acesso: `/api/solicitacoes/${solicitacao.id}/documentos/${documento.id}/arquivo-equivalencia`,
+      })),
+      historico_status: historico.map(serializarRegistro),
+      pareceres: pareceres.map(serializarRegistro),
+    }
+  },
+
+  buscarArquivoEquivalencia: async (solicitacaoId: number, documentoId: number) => {
+    const solicitacao = await obterSolicitacaoEquivalenciaEmAnalise(solicitacaoId)
+    const documento = await DocumentoModel.findOne({
+      where: { id: documentoId, solicitacao_id: solicitacao.id },
+    })
+    if (!documento) throw new SolicitacaoError(404, 'Documento de equivalência/equiparação não encontrado.')
+
+    return {
+      caminho: await resolverArquivoPrivado(documento.caminho_seguro),
+      nome: basename(documento.nome_arquivo),
+    }
+  },
+
+  avaliarEquivalencia: async (
+    solicitacaoId: number,
+    usuarioId: number,
+    dados: AvaliarEquivalencia,
+  ) => sequelize.transaction(async (transaction) => {
+    const solicitacao = await obterSolicitacaoEquivalenciaEmAnalise(solicitacaoId, transaction)
+    if (dados.resultado === 'Deferido Parcialmente') {
+      if (solicitacao.carga_horaria_solicitada === null) {
+        throw new SolicitacaoError(422, 'A solicitação não possui carga horária solicitada para validar o deferimento parcial.')
+      }
+      if (dados.horas_reconhecidas === undefined
+        || dados.horas_reconhecidas > solicitacao.carga_horaria_solicitada) {
+        throw new SolicitacaoError(
+          422,
+          `As horas reconhecidas devem ser maiores que zero e não podem exceder ${solicitacao.carga_horaria_solicitada} horas solicitadas.`,
+        )
+      }
+    }
+
+    const statusNovo = dados.resultado === 'Deferido Integralmente'
+      ? 'Deferido'
+      : dados.resultado === 'Deferido Parcialmente'
+        ? 'Parcial'
+        : 'Indeferido'
+    const justificativa = dados.justificativa.trim()
+    const data = agora()
+    const [atualizadas] = await SolicitacaoModel.update(
+      { status: statusNovo },
+      {
+        where: { id: solicitacao.id, status: 'Em análise acadêmica' },
+        transaction,
+      },
+    )
+    if (atualizadas !== 1) {
+      throw new SolicitacaoError(409, 'A solicitação não está mais em análise acadêmica.')
+    }
+
+    const parecer = await ParecerModel.create({
+      solicitacao_id: solicitacao.id,
+      avaliador_id: usuarioId,
+      resultado: dados.resultado,
+      justificativa,
+      checklist: { justificativa },
+      horas_reconhecidas: dados.horas_reconhecidas ?? null,
+      data,
+    }, { transaction })
+
+    await HistoricoStatusModel.create({
+      solicitacao_id: solicitacao.id,
+      status_anterior: 'Em análise acadêmica',
+      status_novo: statusNovo,
+      autor_id: usuarioId,
+      motivo: justificativa,
+      data_hora: data,
+    }, { transaction })
+
+    const atualizada = await SolicitacaoModel.findByPk(solicitacao.id, { transaction })
+    if (!atualizada) throw new SolicitacaoError(404, 'Solicitação não encontrada.')
+    return {
+      ...serializarRegistro(atualizada),
+      parecer: serializarRegistro(parecer),
+    }
+  }),
 }

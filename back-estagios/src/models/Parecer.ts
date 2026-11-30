@@ -51,7 +51,11 @@ export class ParecerModel extends Model {
     item: string
     conforme: boolean
     observacao?: string
-  }>
+  }> | { justificativa: string }
+
+  @AllowNull(true)
+  @Column(DataType.INTEGER)
+  declare horas_reconhecidas: number | null
 
   @AllowNull(false)
   @Column(DataType.DATE)

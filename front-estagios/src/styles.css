@@ -2037,8 +2037,7 @@ a {
 .pae-confirmation button:focus-visible,
 .pae-confirmation a:focus-visible,
 .pae-checklist input:focus-visible,
-.pae-checklist textarea:focus-visible,
-.pae-final-justification textarea:focus-visible {
+.pae-checklist textarea:focus-visible {
   outline: 3px solid #bf263a;
   outline-offset: 3px;
 }
@@ -2212,8 +2211,7 @@ a {
   font-weight: 600;
 }
 
-.pae-checklist-observation textarea,
-.pae-final-justification textarea {
+.pae-checklist-observation textarea {
   width: 100%;
   min-height: 60px;
   padding: 9px 10px;
@@ -2226,24 +2224,51 @@ a {
   resize: vertical;
 }
 
-.pae-final-justification {
+.equivalence-result-options {
   display: flex;
-  flex-direction: column;
-  gap: 7px;
-  margin: 18px 0 12px;
+  flex-wrap: wrap;
+  gap: 12px 20px;
+  margin: 14px 0 20px;
+  padding: 14px;
+  border: 1px solid #eceef3;
+  border-radius: 9px;
+}
+
+.equivalence-result-options legend {
+  padding: 0 5px;
   color: #465267;
   font-size: 10px;
   font-weight: 600;
 }
 
-.pae-final-justification textarea {
-  min-height: 95px;
+.equivalence-result-options label {
+  display: inline-flex;
+  align-items: center;
+  gap: 7px;
+  color: #737f92;
+  font-size: 10px;
+  cursor: pointer;
 }
 
-.pae-final-justification small {
-  color: #929aaa;
+.equivalence-result-options input {
+  accent-color: #b32639;
+}
+
+.equivalence-hours-field,
+.equivalence-justification {
+  max-width: 640px;
+  margin: 12px 0;
+}
+
+.equivalence-hours-field small,
+.equivalence-justification small {
+  color: #798397;
   font-size: 9px;
-  font-weight: 400;
+  line-height: 1.5;
+}
+
+.equivalence-justification textarea {
+  min-height: 95px;
 }
 
 .pae-pending-warning {

@@ -31,6 +31,18 @@ export const routes: Routes = [
     canActivate: [authGuard, avaliadorAcademicoGuard],
   },
   {
+    path: 'avaliacao-equivalencia/:id',
+    loadComponent: () => import('./pages/avaliacao-equivalencia.component')
+      .then((module) => module.AvaliacaoEquivalenciaComponent),
+    canActivate: [authGuard, avaliadorAcademicoGuard],
+  },
+  {
+    path: 'avaliacao-equivalencia',
+    loadComponent: () => import('./pages/avaliacao-equivalencia.component')
+      .then((module) => module.AvaliacaoEquivalenciaComponent),
+    canActivate: [authGuard, avaliadorAcademicoGuard],
+  },
+  {
     path: 'cadastros/:resource',
     component: CrudPageComponent,
     canActivate: [authGuard, gestorGuard],

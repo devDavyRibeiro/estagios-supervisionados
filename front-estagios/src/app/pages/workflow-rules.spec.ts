@@ -7,6 +7,7 @@ import { vi } from 'vitest'
 import { ApiService } from '../core/api.service'
 import { AuthService } from '../core/auth.service'
 import { authInterceptor } from '../core/auth.interceptor'
+import { AvaliacaoEquivalenciaComponent } from './avaliacao-equivalencia.component'
 import { AvaliacaoPaeComponent } from './avaliacao-pae.component'
 import { CrudPageComponent } from './crud-page.component'
 import { CorrecaoSolicitacaoComponent } from './correcao-solicitacao.component'
@@ -529,7 +530,7 @@ describe('workflow rules', () => {
     fixture.destroy()
   })
 
-  it('requires all checklist criteria and a technical reason before returning an academic review', async () => {
+  it('requires a separate reason for each pending criterion before returning an academic review', async () => {
     const filaItem = {
       id: 17,
       modalidade: 'Estágio Regular',
@@ -603,19 +604,121 @@ describe('workflow rules', () => {
     expect(component.podeAprovar()).toBe(false)
     expect(component.podeDevolver()).toBe(false)
 
-    component.justificativa.set('Readequar as atividades para aderirem ao PPC do curso.')
+    component.atualizarChecklist(component.checklist().map((criterio) => criterio.item === 'compatibilidade_ppc'
+      ? {
+          ...criterio,
+          observacao: 'Atividades sem aderência ao PPC do curso.',
+        }
+      : criterio))
     expect(component.podeDevolver()).toBe(true)
     component.abrirConfirmacao('DEVOLVER')
     component.confirmarParecer()
 
-    expect(api.post).toHaveBeenCalledWith('/solicitacoes/17/parecer-pae', expect.objectContaining({
+    expect(api.post).toHaveBeenCalledWith('/solicitacoes/17/parecer-pae', {
       decisao: 'DEVOLVER',
-      justificativa: 'Readequar as atividades para aderirem ao PPC do curso.',
       checklist: expect.arrayContaining([
-        { item: 'compatibilidade_ppc', conforme: false },
+        {
+          item: 'compatibilidade_ppc',
+          conforme: false,
+          observacao: 'Atividades sem aderência ao PPC do curso.',
+        },
       ]),
-    }))
+    })
     expect(component.dossie()?.status).toBe('Aguardando correção')
+    fixture.destroy()
+  })
+
+  it('requires valid hours and a motivated reason for a partial equivalence decision', async () => {
+    const filaItem = {
+      id: 45,
+      modalidade: 'Equivalência Profissional',
+      status: 'Em análise acadêmica',
+      criada_em: '2026-11-27T00:00:00.000Z',
+      enviada_em: '2026-11-28T10:00:00.000Z',
+      descricao_atividade: 'Atuação com suporte técnico e desenvolvimento.',
+      carga_horaria_solicitada: 120,
+      aluno: { id: 7, matricula: '20260007', usuario: { id: 21, nome: 'Ana Aluna' } },
+      curso: { id: 3, nome: 'Sistemas' },
+    }
+    const dossie = {
+      ...filaItem,
+      aluno: {
+        id: 7,
+        usuario_id: 21,
+        matricula: '20260007',
+        curso_id: 3,
+        situacao_matricula: 'Regular',
+        usuario: { id: 21, nome: 'Ana Aluna', email: 'ana@example.test' },
+      },
+      curso: { id: 3, nome: 'Sistemas', carga_horaria_estagio: 300, permite_equiparacao: false },
+      documentos: [{
+        id: 53,
+        solicitacao_id: 45,
+        tipo: 'COMPROVANTE_VINCULO',
+        nome_arquivo: 'comprovante.pdf',
+        data_envio: '2026-11-28T10:00:00.000Z',
+        url_acesso: '/api/solicitacoes/45/documentos/53/arquivo-equivalencia',
+      }],
+      historico_status: [],
+      pareceres: [],
+    }
+    const api = {
+      get: vi.fn((path: string) => of(
+        path === '/solicitacoes/fila-equivalencia-equiparacao' ? [filaItem] : dossie,
+      )),
+      post: vi.fn(() => of({
+        status: 'Parcial',
+        parecer: { id: 54 },
+      })),
+    }
+    await TestBed.configureTestingModule({
+      imports: [AvaliacaoEquivalenciaComponent],
+      providers: [
+        provideRouter([]),
+        {
+          provide: ActivatedRoute,
+          useValue: { snapshot: { paramMap: convertToParamMap({ id: '45' }) } },
+        },
+        { provide: ApiService, useValue: api },
+      ],
+    }).compileComponents()
+
+    const fixture = TestBed.createComponent(AvaliacaoEquivalenciaComponent)
+    fixture.detectChanges()
+    const component = fixture.componentInstance
+    expect(fixture.nativeElement.textContent).toContain('Atuação com suporte técnico e desenvolvimento.')
+    expect(fixture.nativeElement.textContent).toContain('COMPROVANTE_VINCULO')
+
+    const parcial = fixture.nativeElement.querySelector(
+      'input[value="Deferido Parcialmente"]',
+    ) as HTMLInputElement
+    parcial.checked = true
+    parcial.dispatchEvent(new Event('change', { bubbles: true }))
+    fixture.detectChanges()
+    expect(fixture.nativeElement.querySelector('#horas-reconhecidas')).not.toBeNull()
+    expect(component.podeSubmeter()).toBe(false)
+
+    const horas = fixture.nativeElement.querySelector('#horas-reconhecidas') as HTMLInputElement
+    horas.value = '121'
+    horas.dispatchEvent(new Event('input', { bubbles: true }))
+    const justificativa = fixture.nativeElement.querySelector('#justificativa-equivalencia') as HTMLTextAreaElement
+    justificativa.value = 'Reconhecer parte das atividades.'
+    justificativa.dispatchEvent(new Event('input', { bubbles: true }))
+    expect(component.podeSubmeter()).toBe(false)
+
+    horas.value = '80'
+    horas.dispatchEvent(new Event('input', { bubbles: true }))
+    expect(component.podeSubmeter()).toBe(true)
+    component.abrirConfirmacao()
+    expect(component.mostrarConfirmacao()).toBe(true)
+    component.confirmarParecer()
+
+    expect(api.post).toHaveBeenCalledWith('/solicitacoes/45/parecer-equivalencia', {
+      resultado: 'Deferido Parcialmente',
+      horas_reconhecidas: 80,
+      justificativa: 'Reconhecer parte das atividades.',
+    })
+    expect(component.dossie()?.status).toBe('Parcial')
     fixture.destroy()
   })
 

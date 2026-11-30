@@ -4,6 +4,7 @@ import type {
   CriarSolicitacao,
   CriarSolicitacaoEquivalenciaEquiparacao,
   AvaliarPae,
+  AvaliarEquivalencia,
   MotivoTriagem,
   TipoDocumento,
 } from '../schemas/solicitacao.schema.js'
@@ -272,5 +273,61 @@ export async function avaliarSolicitacaoPae(req: Request, res: Response): Promis
     ))
   } catch (error) {
     responderErroSolicitacao(res, error, 'Não foi possível registrar o parecer técnico-pedagógico.')
+  }
+}
+
+export async function listarFilaEquivalenciaEquiparacao(_req: Request, res: Response): Promise<void> {
+  try {
+    res.status(200).json(await solicitacaoService.listarFilaEquivalenciaEquiparacao())
+  } catch (error) {
+    responderErroSolicitacao(res, error, 'Não foi possível carregar a fila de equivalência/equiparação.')
+  }
+}
+
+export async function buscarDossieEquivalencia(_req: Request, res: Response): Promise<void> {
+  const solicitacaoId = res.locals.solicitacaoId as number
+  try {
+    res.status(200).json(await solicitacaoService.buscarDossieEquivalencia(solicitacaoId))
+  } catch (error) {
+    responderErroSolicitacao(res, error, 'Não foi possível consultar o dossiê de equivalência/equiparação.')
+  }
+}
+
+export async function visualizarDocumentoEquivalencia(_req: Request, res: Response): Promise<void> {
+  const solicitacaoId = res.locals.solicitacaoId as number
+  const documentoId = res.locals.documentoId as number
+  try {
+    const arquivo = await solicitacaoService.buscarArquivoEquivalencia(solicitacaoId, documentoId)
+    res.type('application/pdf')
+    res.setHeader('Content-Disposition', `inline; filename*=UTF-8''${encodeURIComponent(arquivo.nome)}`)
+    res.sendFile(arquivo.caminho, (error) => {
+      if (!error) return
+      if (res.headersSent) {
+        console.error('Falha ao transmitir comprovante para avaliação de equivalência.', error)
+        return
+      }
+
+      const status = 'code' in error && error.code === 'ENOENT' ? 404 : 500
+      console.error('Falha ao transmitir comprovante para avaliação de equivalência.', error)
+      res.status(status).json({
+        erro: status === 404 ? 'O arquivo do documento não foi encontrado.' : 'Não foi possível transmitir o documento.',
+      })
+    })
+  } catch (error) {
+    responderErroSolicitacao(res, error, 'Não foi possível abrir o comprovante para avaliação de equivalência.')
+  }
+}
+
+export async function avaliarSolicitacaoEquivalencia(req: Request, res: Response): Promise<void> {
+  const solicitacaoId = res.locals.solicitacaoId as number
+  const usuario = res.locals.usuarioAutenticado as { id: number }
+  try {
+    res.status(200).json(await solicitacaoService.avaliarEquivalencia(
+      solicitacaoId,
+      usuario.id,
+      req.body as AvaliarEquivalencia,
+    ))
+  } catch (error) {
+    responderErroSolicitacao(res, error, 'Não foi possível registrar o parecer de equivalência/equiparação.')
   }
 }

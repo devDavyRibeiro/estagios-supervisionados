@@ -50,7 +50,6 @@ export class AvaliacaoPaeComponent implements OnInit, OnDestroy {
   readonly checklist = signal<EstadoChecklistPae[]>(
     itensChecklist.map((item) => ({ item, conforme: null })),
   )
-  readonly justificativa = signal('')
   readonly carregandoFila = signal(true)
   readonly carregandoDossie = signal(false)
   readonly enviandoParecer = signal(false)
@@ -159,10 +158,6 @@ export class AvaliacaoPaeComponent implements OnInit, OnDestroy {
     this.checklist.set(checklist)
   }
 
-  atualizarJustificativa(event: Event): void {
-    this.justificativa.set((event.target as HTMLTextAreaElement).value)
-  }
-
   checklistCompleto(): boolean {
     return this.checklist().length === itensChecklist.length
       && this.checklist().every(({ conforme }) => conforme !== null)
@@ -170,6 +165,12 @@ export class AvaliacaoPaeComponent implements OnInit, OnDestroy {
 
   possuiPendencia(): boolean {
     return this.checklist().some(({ conforme }) => conforme === false)
+  }
+
+  justificativasPendenciasValidas(): boolean {
+    return this.checklist()
+      .filter(({ conforme }) => conforme === false)
+      .every(({ observacao }) => (observacao?.trim().length ?? 0) >= 5)
   }
 
   podeAprovar(): boolean {
@@ -181,7 +182,7 @@ export class AvaliacaoPaeComponent implements OnInit, OnDestroy {
   podeDevolver(): boolean {
     return this.checklistCompleto()
       && this.possuiPendencia()
-      && this.justificativa().trim().length >= 5
+      && this.justificativasPendenciasValidas()
       && !this.enviandoParecer()
   }
 
@@ -206,11 +207,11 @@ export class AvaliacaoPaeComponent implements OnInit, OnDestroy {
     const checklist: ChecklistPae[] = this.checklist().map((criterio) => ({
       item: criterio.item,
       conforme: criterio.conforme === true,
-      ...(criterio.observacao?.trim() ? { observacao: criterio.observacao.trim() } : {}),
+      ...(criterio.conforme === false && criterio.observacao?.trim()
+        ? { observacao: criterio.observacao.trim() }
+        : {}),
     }))
-    const dados = decisao === 'DEVOLVER'
-      ? { decisao, checklist, justificativa: this.justificativa().trim() }
-      : { decisao, checklist }
+    const dados = { decisao, checklist }
 
     this.erro.set('')
     this.sucesso.set('')
@@ -245,6 +246,5 @@ export class AvaliacaoPaeComponent implements OnInit, OnDestroy {
 
   private reiniciarChecklist(): void {
     this.checklist.set(itensChecklist.map((item) => ({ item, conforme: null })))
-    this.justificativa.set('')
   }
 }

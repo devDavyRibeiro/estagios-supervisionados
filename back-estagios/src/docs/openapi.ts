@@ -447,10 +447,10 @@ export const openApiSpec = {
     '/api/solicitacoes/fila-analise-academica': {
       get: {
         tags: ['Solicitações'],
-        summary: 'Listar solicitações em análise acadêmica',
+        summary: 'Listar estágios regulares na fila de análise do PAE',
         security: [{ bearerAuth: [] }],
         responses: {
-          '200': { description: 'Fila acadêmica com dados resumidos do aluno e do curso.' },
+          '200': { description: 'Fila de solicitações Estágio Regular com dados resumidos do aluno e do curso.' },
           '401': { description: 'Token ausente ou inválido.' },
           '403': { description: 'Apenas PROF ou COORD pode consultar a fila.' },
         },
@@ -460,13 +460,13 @@ export const openApiSpec = {
       parameters: [{ $ref: '#/components/parameters/id' }],
       get: {
         tags: ['Solicitações'],
-        summary: 'Consultar dossiê para avaliação do PAE',
+        summary: 'Consultar dossiê de estágio regular para avaliação do PAE',
         security: [{ bearerAuth: [] }],
         responses: {
           '200': { description: 'Dados do aluno, curso, concedente, documentos, auditoria e pareceres prévios.' },
           '401': { description: 'Token ausente ou inválido.' },
           '403': { description: 'Apenas PROF ou COORD pode consultar o dossiê.' },
-          '404': { description: 'Solicitação não encontrada.' },
+          '404': { description: 'Solicitação de estágio regular não encontrada.' },
           '409': { description: 'A solicitação não está em análise acadêmica.' },
         },
       },
@@ -528,12 +528,16 @@ export const openApiSpec = {
                           ],
                         },
                         conforme: { type: 'boolean' },
-                        observacao: { type: 'string', maxLength: 1000 },
+                        observacao: {
+                          type: 'string',
+                          minLength: 5,
+                          maxLength: 1000,
+                          description: 'Obrigatória para cada critério com conforme=false.',
+                        },
                       },
                       required: ['item', 'conforme'],
                     },
                   },
-                  justificativa: { type: 'string', minLength: 5, maxLength: 2000 },
                 },
                 required: ['decisao', 'checklist'],
               },
@@ -542,11 +546,98 @@ export const openApiSpec = {
         },
         responses: {
           '200': { description: 'Parecer, transição de status e auditoria registrados atomicamente.' },
-          '400': { description: 'Decisão, checklist ou justificativa inválidos.' },
+          '400': { description: 'Decisão inválida ou critério pendente sem justificativa válida.' },
           '401': { description: 'Token ausente ou inválido.' },
           '403': { description: 'Apenas PROF ou COORD pode deliberar.' },
           '404': { description: 'Solicitação não encontrada.' },
           '409': { description: 'A solicitação não está em análise acadêmica.' },
+        },
+      },
+    },
+    '/api/solicitacoes/fila-equivalencia-equiparacao': {
+      get: {
+        tags: ['Solicitações'],
+        summary: 'Listar equivalências e equiparações em análise acadêmica',
+        security: [{ bearerAuth: [] }],
+        responses: {
+          '200': { description: 'Fila acadêmica com dados resumidos do aluno, curso e carga horária solicitada.' },
+          '401': { description: 'Token ausente ou inválido.' },
+          '403': { description: 'Apenas PROF ou COORD pode consultar a fila.' },
+        },
+      },
+    },
+    '/api/solicitacoes/{id}/dossie-equivalencia': {
+      parameters: [{ $ref: '#/components/parameters/id' }],
+      get: {
+        tags: ['Solicitações'],
+        summary: 'Consultar dossiê de equivalência/equiparação',
+        security: [{ bearerAuth: [] }],
+        responses: {
+          '200': { description: 'Dossiê, comprovantes, histórico e pareceres da solicitação.' },
+          '401': { description: 'Token ausente ou inválido.' },
+          '403': { description: 'Apenas PROF ou COORD pode consultar o dossiê.' },
+          '404': { description: 'Solicitação de equivalência/equiparação não encontrada.' },
+          '409': { description: 'A solicitação não está em análise acadêmica.' },
+        },
+      },
+    },
+    '/api/solicitacoes/{id}/documentos/{documentoId}/arquivo-equivalencia': {
+      parameters: [
+        { $ref: '#/components/parameters/id' },
+        {
+          name: 'documentoId',
+          in: 'path',
+          required: true,
+          schema: { type: 'integer', minimum: 1 },
+        },
+      ],
+      get: {
+        tags: ['Solicitações'],
+        summary: 'Visualizar comprovante para avaliação de equivalência/equiparação',
+        security: [{ bearerAuth: [] }],
+        responses: {
+          '200': { description: 'PDF transmitido de forma autenticada.', content: { 'application/pdf': { schema: { type: 'string', format: 'binary' } } } },
+          '401': { description: 'Token ausente ou inválido.' },
+          '403': { description: 'Apenas PROF ou COORD pode visualizar os comprovantes.' },
+          '404': { description: 'Documento ou arquivo não encontrado.' },
+          '409': { description: 'A solicitação não está em análise acadêmica.' },
+        },
+      },
+    },
+    '/api/solicitacoes/{id}/parecer-equivalencia': {
+      parameters: [{ $ref: '#/components/parameters/id' }],
+      post: {
+        tags: ['Solicitações'],
+        summary: 'Registrar parecer acadêmico de equivalência/equiparação',
+        description: 'Deferimento parcial exige horas reconhecidas entre 1 e a carga horária solicitada.',
+        security: [{ bearerAuth: [] }],
+        requestBody: {
+          required: true,
+          content: {
+            'application/json': {
+              schema: {
+                type: 'object',
+                properties: {
+                  resultado: {
+                    type: 'string',
+                    enum: ['Deferido Integralmente', 'Deferido Parcialmente', 'Indeferido'],
+                  },
+                  horas_reconhecidas: { type: 'integer', minimum: 1 },
+                  justificativa: { type: 'string', minLength: 10, maxLength: 2000 },
+                },
+                required: ['resultado', 'justificativa'],
+              },
+            },
+          },
+        },
+        responses: {
+          '200': { description: 'Parecer, status e auditoria registrados atomicamente.' },
+          '400': { description: 'Resultado, horas reconhecidas ou justificativa inválidos.' },
+          '401': { description: 'Token ausente ou inválido.' },
+          '403': { description: 'Apenas PROF ou COORD pode deliberar.' },
+          '404': { description: 'Solicitação de equivalência/equiparação não encontrada.' },
+          '409': { description: 'A solicitação não está em análise acadêmica.' },
+          '422': { description: 'Horas reconhecidas excedem a carga horária solicitada.' },
         },
       },
     },

@@ -1,0 +1,282 @@
+<section class="page-heading">
+  <div>
+    <span class="eyebrow">PROFESSOR RESPONSÁVEL · COORDENAÇÃO</span>
+    <h1>{{ solicitacaoId() ? 'Avaliação de equivalência/equiparação' : 'Fila de equivalência e equiparação' }}</h1>
+    <p>Analise as atividades e comprovações antes de registrar a decisão acadêmica.</p>
+  </div>
+  @if (solicitacaoId()) {
+    <a class="button button-secondary" routerLink="/avaliacao-equivalencia">Voltar à fila</a>
+  } @else {
+    <button class="button button-secondary" type="button" (click)="carregarFila()" [disabled]="carregandoFila()">
+      Atualizar fila
+    </button>
+  }
+</section>
+
+@if (erro()) {
+  <div class="alert alert-error" role="alert">{{ erro() }}</div>
+}
+@if (sucesso()) {
+  <div class="alert alert-success" role="status">{{ sucesso() }}</div>
+}
+
+@if (carregandoFila()) {
+  <div class="loading-state"><span class="spinner"></span> Carregando fila...</div>
+} @else if (solicitacaoId()) {
+  @if (carregandoDossie()) {
+    <div class="loading-state"><span class="spinner"></span> Carregando dossiê...</div>
+  } @else if (dossie(); as item) {
+    <section class="content-panel surface pae-dossier-summary">
+      <div class="section-heading">
+        <div>
+          <span class="eyebrow">SOLICITAÇÃO #{{ item.id }}</span>
+          <h2>{{ item.modalidade }}</h2>
+        </div>
+        <span class="status-badge status-large" [attr.data-status]="item.status">{{ item.status }}</span>
+      </div>
+      <div class="detail-facts pae-dossier-facts">
+        <div><small>Aluno</small><strong>{{ item.aluno.usuario?.nome || 'Não informado' }}</strong></div>
+        <div><small>Matrícula</small><strong>{{ item.aluno.matricula }}</strong></div>
+        <div><small>Curso</small><strong>{{ item.curso?.nome || 'Não informado' }}</strong></div>
+        <div><small>Carga horária solicitada</small><strong>{{ item.carga_horaria_solicitada ?? 'Não informada' }} horas</strong></div>
+        <div><small>Enviada em</small><strong>{{ formatarData(item.enviada_em) }}</strong></div>
+        @if (item.descricao_atividade) {
+          <div class="pae-activity-description">
+            <small>Atividades descritas</small>
+            <strong>{{ item.descricao_atividade }}</strong>
+          </div>
+        }
+      </div>
+    </section>
+
+    <section class="content-panel surface pae-dossier-documents">
+      <div class="section-heading">
+        <div>
+          <span class="eyebrow">COMPROVAÇÕES</span>
+          <h2>Documentos anexados</h2>
+        </div>
+        <span class="document-count">{{ item.documentos.length }} arquivo(s)</span>
+      </div>
+      @if (item.documentos.length) {
+        <div class="pae-document-list">
+          @for (documento of item.documentos; track documento.id) {
+            <div class="pae-document-row">
+              <span class="pdf-mark" aria-hidden="true">PDF</span>
+              <span class="pae-document-copy">
+                <strong>{{ documento.tipo }}</strong>
+                <small>{{ documento.nome_arquivo }} · {{ formatarData(documento.data_envio) }}</small>
+              </span>
+              <button
+                class="button button-secondary"
+                type="button"
+                (click)="abrirPdf(documento)"
+                [disabled]="documentoCarregando() !== null || enviandoParecer()"
+              >
+                {{ documentoCarregando() === documento.id ? 'Abrindo...' : 'Visualizar PDF' }}
+              </button>
+            </div>
+          }
+        </div>
+      } @else {
+        <div class="empty-state compact-empty"><strong>Nenhum comprovante anexado.</strong></div>
+      }
+    </section>
+
+    @if (item.historico_status.length) {
+      <section class="content-panel surface pae-previous-opinions">
+        <div class="section-heading">
+          <div><span class="eyebrow">AUDITORIA</span><h2>Histórico da solicitação</h2></div>
+        </div>
+        <div class="pae-opinion-list">
+          @for (registro of item.historico_status; track registro.id) {
+            <article class="pae-opinion">
+              <div class="pae-opinion-heading">
+                <strong>{{ registro.status_novo }}</strong>
+                <small>{{ registro.data_hora | date:'dd/MM/yyyy HH:mm' }}</small>
+              </div>
+              <p>{{ registro.motivo }}</p>
+            </article>
+          }
+        </div>
+      </section>
+    }
+
+    @if (item.pareceres.length) {
+      <section class="content-panel surface pae-previous-opinions">
+        <div class="section-heading">
+          <div><span class="eyebrow">DELIBERAÇÕES ANTERIORES</span><h2>Histórico de pareceres</h2></div>
+        </div>
+        <div class="pae-opinion-list">
+          @for (parecer of item.pareceres; track parecer.id) {
+            <article class="pae-opinion">
+              <div class="pae-opinion-heading">
+                <strong>{{ parecer.resultado }}</strong>
+                <small>{{ parecer.avaliador?.nome || 'Avaliador' }} · {{ parecer.data | date:'dd/MM/yyyy HH:mm' }}</small>
+              </div>
+              <p>{{ parecer.justificativa }}</p>
+              @if (parecer.horas_reconhecidas !== null) {
+                <p>Horas reconhecidas: {{ parecer.horas_reconhecidas }}</p>
+              }
+            </article>
+          }
+        </div>
+      </section>
+    }
+
+    @if (item.status === 'Em análise acadêmica') {
+      <section class="content-panel surface pae-evaluation-panel">
+        <div class="section-heading">
+          <div>
+            <span class="eyebrow">DELIBERAÇÃO ACADÊMICA</span>
+            <h2>Resultado da análise</h2>
+          </div>
+        </div>
+        <fieldset class="equivalence-result-options">
+          <legend>Selecione o resultado</legend>
+          @for (opcao of resultados; track opcao) {
+            <label>
+              <input
+                type="radio"
+                name="resultado-equivalencia"
+                [value]="opcao"
+                [checked]="resultado() === opcao"
+                [disabled]="enviandoParecer()"
+                (change)="atualizarResultado($event)"
+              >
+              {{ opcao }}
+            </label>
+          }
+        </fieldset>
+
+        @if (resultado() === 'Deferido Parcialmente') {
+          <label class="form-field equivalence-hours-field" for="horas-reconhecidas">
+            <span>Horas reconhecidas</span>
+            <input
+              id="horas-reconhecidas"
+              type="number"
+              min="1"
+              step="1"
+              [attr.max]="item.carga_horaria_solicitada"
+              [value]="horasReconhecidas() ?? ''"
+              [disabled]="enviandoParecer()"
+              [attr.aria-invalid]="horasReconhecidas() === null || horasReconhecidas()! < 1 || horasReconhecidas()! > (item.carga_horaria_solicitada ?? 0) ? 'true' : null"
+              aria-describedby="horas-reconhecidas-help"
+              required
+              (input)="atualizarHoras($event)"
+            >
+            <small id="horas-reconhecidas-help">
+              Informe de 1 a {{ item.carga_horaria_solicitada }} horas, sem exceder a carga solicitada.
+            </small>
+          </label>
+        }
+
+        <label class="form-field equivalence-justification" for="justificativa-equivalencia">
+          <span>Justificativa motivada do parecer</span>
+          <textarea
+            id="justificativa-equivalencia"
+            rows="4"
+            minlength="10"
+            maxlength="2000"
+            [value]="justificativa()"
+            [disabled]="enviandoParecer()"
+            [attr.aria-invalid]="justificativa().trim().length < 10 ? 'true' : null"
+            aria-describedby="justificativa-equivalencia-help"
+            required
+            (input)="atualizarJustificativa($event)"
+          ></textarea>
+          <small id="justificativa-equivalencia-help">
+            Obrigatória para todas as decisões (mínimo de 10 caracteres).
+          </small>
+        </label>
+
+        <div class="pae-decision-actions">
+          <button
+            class="button button-primary"
+            type="button"
+            [disabled]="!podeSubmeter()"
+            (click)="abrirConfirmacao()"
+          >
+            Registrar parecer
+          </button>
+        </div>
+      </section>
+    } @else {
+      <div class="alert alert-success" role="status">
+        Parecer registrado. Esta solicitação não pode mais ser deliberada nesta etapa.
+      </div>
+    }
+  } @else {
+    <div class="empty-state content-panel surface pae-dossier-not-found">
+      <h2>Dossiê indisponível</h2>
+      <p>Esta solicitação pode ter sido deliberada ou não estar mais em análise acadêmica.</p>
+      <a class="button button-primary" routerLink="/avaliacao-equivalencia">Voltar à fila</a>
+    </div>
+  }
+} @else if (fila().length) {
+  <section class="pae-queue-list" aria-label="Fila de equivalência e equiparação">
+    @for (item of fila(); track item.id) {
+      <a class="content-panel surface pae-queue-card" [routerLink]="['/avaliacao-equivalencia', item.id]">
+        <span class="request-id">#{{ item.id }}</span>
+        <span class="pae-queue-copy">
+          <strong>{{ item.aluno.usuario.nome }}</strong>
+          <small>{{ item.modalidade }} · {{ item.curso?.nome || 'Curso não informado' }}</small>
+          <small>{{ item.carga_horaria_solicitada }} horas solicitadas · {{ formatarData(item.enviada_em) }}</small>
+        </span>
+        <span class="status-badge" [attr.data-status]="item.status">{{ item.status }}</span>
+        <span class="pae-queue-arrow" aria-hidden="true">›</span>
+      </a>
+    }
+  </section>
+} @else {
+  <section class="content-panel surface empty-state">
+    <span class="empty-mark">✓</span>
+    <h2>Nenhuma equivalência ou equiparação aguardando avaliação.</h2>
+    <p>As solicitações serão exibidas após o encaminhamento para análise acadêmica.</p>
+  </section>
+}
+
+@if (mostrarConfirmacao()) {
+  <div class="pae-modal-backdrop">
+    <section class="pae-confirmation surface" role="alertdialog" aria-modal="true" aria-labelledby="equivalence-confirm-title">
+      <span class="empty-mark" aria-hidden="true">✓</span>
+      <h2 id="equivalence-confirm-title">Confirmar parecer?</h2>
+      <p>
+        O resultado "{{ resultado() }}" e a justificativa serão registrados no histórico da solicitação.
+        @if (resultado() === 'Deferido Parcialmente') {
+          Serão reconhecidas {{ horasReconhecidas() }} horas.
+        }
+      </p>
+      <div class="pae-confirmation-actions">
+        <button class="button button-secondary" type="button" [disabled]="enviandoParecer()" (click)="cancelarConfirmacao()">
+          Revisar parecer
+        </button>
+        <button
+          class="button button-primary"
+          type="button"
+          [disabled]="enviandoParecer()"
+          (click)="confirmarParecer()"
+        >
+          {{ enviandoParecer() ? 'Salvando parecer...' : 'Confirmar decisão' }}
+        </button>
+      </div>
+    </section>
+  </div>
+}
+
+@if (pdfUrl(); as url) {
+  <div class="pdf-modal-backdrop" role="presentation" (click)="fecharPdf()">
+    <section
+      class="pdf-modal surface"
+      role="dialog"
+      aria-modal="true"
+      [attr.aria-label]="'Visualização de ' + nomePdf()"
+      (click)="$event.stopPropagation()"
+    >
+      <header class="pdf-modal-header">
+        <div><span class="eyebrow">COMPROVANTE PARA AVALIAÇÃO</span><h2>{{ nomePdf() }}</h2></div>
+        <button class="button button-secondary" type="button" (click)="fecharPdf()">Fechar</button>
+      </header>
+      <iframe [src]="url" [title]="'Visualização de ' + nomePdf()"></iframe>
+    </section>
+  </div>
+}

@@ -2,7 +2,9 @@ import { Router } from 'express'
 import {
   anexarDocumento,
   anexarDocumentoCorrecao,
+  avaliarSolicitacaoEquivalencia,
   avaliarSolicitacaoPae,
+  buscarDossieEquivalencia,
   buscarDossiePae,
   buscarPendencias,
   buscarMinhaSolicitacao,
@@ -15,10 +17,12 @@ import {
   listarDocumentosConferencia,
   listarFilaConferencia,
   listarFilaAnaliseAcademica,
+  listarFilaEquivalenciaEquiparacao,
   listarMinhasSolicitacoes,
   reenviarSolicitacao,
   visualizarDocumentoAcademico,
   visualizarDocumentoConferencia,
+  visualizarDocumentoEquivalencia,
 } from '../controllers/solicitacao.controller.js'
 import { autenticarJWT, autorizarPerfis } from '../middlewares/auth.middleware.js'
 import { validarSchema } from '../middlewares/validar-schema.middleware.js'
@@ -31,6 +35,7 @@ import {
 } from '../middlewares/solicitacao.middleware.js'
 import {
   criarSolicitacaoEquivalenciaEquiparacaoSchema,
+  avaliarEquivalenciaSchema,
   criarSolicitacaoSchema,
   avaliarPaeSchema,
   motivoTriagemSchema,
@@ -66,6 +71,35 @@ solicitacaoRouter.post(
   validarIdSolicitacao,
   validarSchema(avaliarPaeSchema),
   avaliarSolicitacaoPae,
+)
+solicitacaoRouter.get(
+  '/fila-equivalencia-equiparacao',
+  autenticarJWT,
+  autorizarPerfis('COORD', 'PROF'),
+  listarFilaEquivalenciaEquiparacao,
+)
+solicitacaoRouter.get(
+  '/:id/dossie-equivalencia',
+  autenticarJWT,
+  autorizarPerfis('COORD', 'PROF'),
+  validarIdSolicitacao,
+  buscarDossieEquivalencia,
+)
+solicitacaoRouter.get(
+  '/:id/documentos/:documentoId/arquivo-equivalencia',
+  autenticarJWT,
+  autorizarPerfis('COORD', 'PROF'),
+  validarIdSolicitacao,
+  validarIdDocumento,
+  visualizarDocumentoEquivalencia,
+)
+solicitacaoRouter.post(
+  '/:id/parecer-equivalencia',
+  autenticarJWT,
+  autorizarPerfis('COORD', 'PROF'),
+  validarIdSolicitacao,
+  validarSchema(avaliarEquivalenciaSchema),
+  avaliarSolicitacaoEquivalencia,
 )
 
 solicitacaoRouter.get(

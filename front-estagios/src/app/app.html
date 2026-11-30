@@ -24,6 +24,9 @@
           <a routerLink="/avaliacao-pae" routerLinkActive="active" (click)="fecharMenu()">
             <span class="nav-icon">✓</span><span>Fila de análise do PAE</span><span class="nav-chevron">›</span>
           </a>
+          <a routerLink="/avaliacao-equivalencia" routerLinkActive="active" (click)="fecharMenu()">
+            <span class="nav-icon">◎</span><span>Equivalência e equiparação</span><span class="nav-chevron">›</span>
+          </a>
         }
 
         @if (auth.isGestor()) {

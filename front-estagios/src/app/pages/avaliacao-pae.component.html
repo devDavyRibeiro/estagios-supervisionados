@@ -99,7 +99,6 @@
                 <strong>{{ parecer.resultado }}</strong>
                 <small>{{ parecer.avaliador?.nome || 'Avaliador' }} · {{ parecer.data | date:'dd/MM/yyyy HH:mm' }}</small>
               </div>
-              <p>{{ parecer.justificativa }}</p>
               <details>
                 <summary>Ver checklist registrado</summary>
                 <ul>
@@ -122,28 +121,14 @@
             <h2>Avaliação do PAE e conferência do TCE</h2>
           </div>
         </div>
-        <p class="form-intro">Avalie cada critério após conferir os documentos. Se houver qualquer pendência, registre a justificativa e devolva para adequação.</p>
+        <p class="form-intro">Avalie cada critério após conferir os documentos. Se houver pendências, justifique cada item antes de devolver para adequação.</p>
         <app-pae-checklist-form
           [checklist]="checklist()"
           (checklistChange)="atualizarChecklist($event)"
         />
-        <label class="pae-final-justification" for="pae-justificativa">
-          Justificativa técnica do parecer
-          <textarea
-            id="pae-justificativa"
-            rows="4"
-            maxlength="2000"
-            [value]="justificativa()"
-            aria-describedby="pae-justificativa-help"
-            (input)="atualizarJustificativa($event)"
-          ></textarea>
-          <small id="pae-justificativa-help">
-            Obrigatória para devolução; detalhe os critérios pendentes (mínimo de 5 caracteres).
-          </small>
-        </label>
         @if (possuiPendencia()) {
           <div class="alert alert-info pae-pending-warning" role="status">
-            Há itens pendentes. A aprovação está desabilitada; preencha a justificativa para devolver a solicitação.
+            Há itens pendentes. A aprovação está desabilitada; justifique cada item para habilitar a devolução.
           </div>
         }
         @if (!checklistCompleto()) {
@@ -211,7 +196,7 @@
       <p>
         {{ decisao === 'APROVAR'
           ? 'O status será alterado para Aguardando assinatura.'
-          : 'A justificativa e os itens pendentes serão enviados ao aluno.' }}
+          : 'Os itens pendentes e suas justificativas serão enviados ao aluno.' }}
       </p>
       <div class="pae-confirmation-actions">
         <button class="button button-secondary" type="button" [disabled]="enviandoParecer()" (click)="cancelarConfirmacao()">

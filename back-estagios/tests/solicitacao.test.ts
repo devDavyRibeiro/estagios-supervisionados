@@ -84,6 +84,32 @@ async function criarSolicitacaoEquivalenciaEquiparacao(
   })
 }
 
+async function criarEquivalenciaEmAnalise(
+  modalidade: 'Equivalência Profissional' | 'Equiparação Acadêmica' = 'Equivalência Profissional',
+): Promise<number> {
+  if (modalidade === 'Equiparação Acadêmica') {
+    await CursoModel.update({ permite_equiparacao: true }, { where: { id: cursoId } })
+  }
+  const response = await criarSolicitacaoEquivalenciaEquiparacao(usuarioRegularId, modalidade)
+  expect(response.status).toBe(201)
+  const { id } = await response.json() as { id: number }
+  const upload = await anexarDocumento(id, 'COMPROVANTE_VINCULO')
+  expect(upload.status).toBe(201)
+  await SolicitacaoModel.update({
+    status: 'Em análise acadêmica',
+    enviada_em: new Date('2026-11-28T12:00:00.000Z'),
+  }, { where: { id } })
+  await HistoricoStatusModel.create({
+    solicitacao_id: id,
+    status_anterior: 'Em conferência',
+    status_novo: 'Em análise acadêmica',
+    autor_id: usuarioSecretariaId,
+    motivo: 'Documentação conferida e encaminhada para análise acadêmica.',
+    data_hora: new Date('2026-11-29T12:00:00.000Z'),
+  })
+  return id
+}
+
 async function anexarDocumento(
   solicitacaoId: number,
   tipo: 'TCE' | 'PAE' | 'COMPROVANTE_VINCULO' | 'DESCRICAO_TECNICA' | 'RELATORIO_ORIENTADOR' | 'OUTRO',
@@ -152,20 +178,26 @@ async function criarSolicitacaoEmAnaliseAcademica(): Promise<number> {
   return solicitacaoId
 }
 
-function checklistPae(conforme = true): Array<{
+function checklistPae(conforme = true, justificarPendencias = true): Array<{
   item: string
   conforme: boolean
   observacao?: string
 }> {
   return [
-    { item: 'descricao_atividades', conforme },
-    { item: 'tecnicas_ferramentas', conforme },
-    { item: 'carga_horaria_vigencia', conforme },
-    { item: 'compatibilidade_ppc', conforme },
-    { item: 'alinhamento_datas_tce_pae', conforme },
-    { item: 'perfil_concedente', conforme },
-    { item: 'responsabilidade_seguro', conforme },
-  ]
+    'descricao_atividades',
+    'tecnicas_ferramentas',
+    'carga_horaria_vigencia',
+    'compatibilidade_ppc',
+    'alinhamento_datas_tce_pae',
+    'perfil_concedente',
+    'responsabilidade_seguro',
+  ].map((item) => ({
+    item,
+    conforme,
+    ...(!conforme && justificarPendencias
+      ? { observacao: 'Este critério precisa de adequação.' }
+      : {}),
+  }))
 }
 
 beforeAll(async () => {
@@ -455,6 +487,17 @@ describe('solicitações de estágio regular', () => {
       descricao_atividade: 'Atividade profissional de desenvolvimento de sistemas.',
       carga_horaria_solicitada: 120,
     })
+  })
+
+  it('permite estágio regular e equivalência profissional quando o curso não permite equiparação', async () => {
+    expect((await CursoModel.findByPk(cursoId))?.permite_equiparacao).toBe(false)
+
+    const estagioRegular = await criarSolicitacao()
+    const equivalenciaProfissional = await criarSolicitacaoEquivalenciaEquiparacao()
+
+    expect(estagioRegular).toBeGreaterThan(0)
+    expect(equivalenciaProfissional.status).toBe(201)
+    expect((await equivalenciaProfissional.json()).modalidade).toBe('Equivalência Profissional')
   })
 
   describe('triagem documental da Secretaria', () => {
@@ -861,7 +904,6 @@ describe('solicitações de estágio regular', () => {
         body: JSON.stringify({
           decisao: 'DEVOLVER',
           checklist: checklistPae(false),
-          justificativa: 'As atividades do PAE não estão alinhadas ao projeto pedagógico do curso.',
         }),
       })
       expect(parecerResponse.status).toBe(200)
@@ -948,15 +990,51 @@ describe('solicitações de estágio regular', () => {
       }])
     })
 
-    it('rejeita devolução sem justificativa textual', async () => {
-      const solicitacaoId = await criarSolicitacaoEmAnaliseAcademica()
-      const response = await fetch(`${baseUrl}/api/solicitacoes/${solicitacaoId}/parecer-pae`, {
+    it('mantém equivalência/equiparação fora da fila e das rotas de avaliação do PAE', async () => {
+      const paeId = await criarSolicitacaoEmAnaliseAcademica()
+      const equivalenciaId = await criarEquivalenciaEmAnalise('Equiparação Acadêmica')
+      const filaResponse = await fetch(`${baseUrl}/api/solicitacoes/fila-analise-academica`, {
+        headers: headers(usuarioProfessorId, 'PROF'),
+      })
+      const fila = await filaResponse.json() as Array<{ id: number; modalidade: string }>
+      const dossie = await fetch(`${baseUrl}/api/solicitacoes/${equivalenciaId}/dossie-pae`, {
+        headers: headers(usuarioProfessorId, 'PROF'),
+      })
+      const parecer = await fetch(`${baseUrl}/api/solicitacoes/${equivalenciaId}/parecer-pae`, {
         method: 'POST',
         headers: headers(usuarioProfessorId, 'PROF'),
-        body: JSON.stringify({ decisao: 'DEVOLVER', checklist: checklistPae(false) }),
+        body: JSON.stringify({ decisao: 'APROVAR', checklist: checklistPae() }),
       })
 
-      expect(response.status).toBe(400)
+      expect(filaResponse.status).toBe(200)
+      expect(fila.map(({ id }) => id)).toEqual([paeId])
+      expect(fila.every(({ modalidade }) => modalidade === 'Estágio Regular')).toBe(true)
+      expect(dossie.status).toBe(404)
+      expect(parecer.status).toBe(404)
+      expect((await SolicitacaoModel.findByPk(equivalenciaId))?.status).toBe('Em análise acadêmica')
+    })
+
+    it('rejeita devolução se um critério pendente não tiver justificativa textual', async () => {
+      const solicitacaoId = await criarSolicitacaoEmAnaliseAcademica()
+      const semObservacao = await fetch(`${baseUrl}/api/solicitacoes/${solicitacaoId}/parecer-pae`, {
+        method: 'POST',
+        headers: headers(usuarioProfessorId, 'PROF'),
+        body: JSON.stringify({ decisao: 'DEVOLVER', checklist: checklistPae(false, false) }),
+      })
+      const observacaoEmBranco = checklistPae()
+      observacaoEmBranco[0] = {
+        item: 'descricao_atividades',
+        conforme: false,
+        observacao: '   ',
+      }
+      const respostaEmBranco = await fetch(`${baseUrl}/api/solicitacoes/${solicitacaoId}/parecer-pae`, {
+        method: 'POST',
+        headers: headers(usuarioProfessorId, 'PROF'),
+        body: JSON.stringify({ decisao: 'DEVOLVER', checklist: observacaoEmBranco }),
+      })
+
+      expect(semObservacao.status).toBe(400)
+      expect(respostaEmBranco.status).toBe(400)
       expect((await SolicitacaoModel.findByPk(solicitacaoId))?.status).toBe('Em análise acadêmica')
       expect(await ParecerModel.count({ where: { solicitacao_id: solicitacaoId } })).toBe(0)
     })
@@ -1014,7 +1092,6 @@ describe('solicitações de estágio regular', () => {
         body: JSON.stringify({
           decisao: 'DEVOLVER',
           checklist,
-          justificativa: 'Readequar as atividades para que tenham aderência ao PPC e à matriz curricular.',
         }),
       })
       const parecer = await ParecerModel.findOne({ where: { solicitacao_id: solicitacaoId } })
@@ -1027,21 +1104,25 @@ describe('solicitações de estágio regular', () => {
       expect(parecer).toMatchObject({
         avaliador_id: usuarioProfessorId,
         resultado: 'Aguardando correção',
-        justificativa: 'Readequar as atividades para que tenham aderência ao PPC e à matriz curricular.',
+        justificativa: 'compatibilidade_ppc: Atividades sem relação com a área do curso.',
         checklist,
       })
       expect(historico).toMatchObject({
         status_anterior: 'Em análise acadêmica',
         status_novo: 'Aguardando correção',
         autor_id: usuarioProfessorId,
-        motivo: 'Readequar as atividades para que tenham aderência ao PPC e à matriz curricular.',
+        motivo: 'compatibilidade_ppc: Atividades sem relação com a área do curso.',
       })
     })
 
     it('rejeita aprovação se um critério estiver marcado como incorreto', async () => {
       const solicitacaoId = await criarSolicitacaoEmAnaliseAcademica()
       const checklist = checklistPae()
-      checklist[0] = { item: 'descricao_atividades', conforme: false }
+      checklist[0] = {
+        item: 'descricao_atividades',
+        conforme: false,
+        observacao: 'Atividades sem detalhamento suficiente.',
+      }
       const response = await fetch(`${baseUrl}/api/solicitacoes/${solicitacaoId}/parecer-pae`, {
         method: 'POST',
         headers: headers(usuarioProfessorId, 'PROF'),
@@ -1075,6 +1156,235 @@ describe('solicitações de estágio regular', () => {
       })
       expect(arquivo.status).toBe(200)
       expect(arquivo.headers.get('content-type')).toContain('application/pdf')
+    })
+  })
+
+  describe('avaliação acadêmica de equivalência e equiparação', () => {
+    it('restringe a fila e os pareceres a PROF e COORD', async () => {
+      const solicitacaoId = await criarEquivalenciaEmAnalise()
+
+      for (const [usuarioId, perfil] of [
+        [usuarioRegularId, 'ALU'],
+        [usuarioSecretariaId, 'SEC'],
+      ] as const) {
+        const fila = await fetch(`${baseUrl}/api/solicitacoes/fila-equivalencia-equiparacao`, {
+          headers: headers(usuarioId, perfil),
+        })
+        const parecer = await fetch(`${baseUrl}/api/solicitacoes/${solicitacaoId}/parecer-equivalencia`, {
+          method: 'POST',
+          headers: headers(usuarioId, perfil),
+          body: JSON.stringify({
+            resultado: 'Indeferido',
+            justificativa: 'Atividade sem correspondência com a matriz curricular.',
+          }),
+        })
+        expect(fila.status).toBe(403)
+        expect(parecer.status).toBe(403)
+      }
+
+      const filaProfessor = await fetch(`${baseUrl}/api/solicitacoes/fila-equivalencia-equiparacao`, {
+        headers: headers(usuarioProfessorId, 'PROF'),
+      })
+      const filaCoordenacao = await fetch(`${baseUrl}/api/solicitacoes/fila-equivalencia-equiparacao`, {
+        headers: headers(usuarioCoordenacaoId, 'COORD'),
+      })
+      expect(filaProfessor.status).toBe(200)
+      expect(filaCoordenacao.status).toBe(200)
+      expect(await filaProfessor.json()).toMatchObject([{
+        id: solicitacaoId,
+        modalidade: 'Equivalência Profissional',
+        status: 'Em análise acadêmica',
+        carga_horaria_solicitada: 120,
+      }])
+    })
+
+    it('lista ambas modalidades e exclui solicitações de outros tipos', async () => {
+      const equivalenciaId = await criarEquivalenciaEmAnalise('Equivalência Profissional')
+      const equiparacaoId = await criarEquivalenciaEmAnalise('Equiparação Acadêmica')
+      const paeId = await criarSolicitacaoEmAnaliseAcademica()
+      const response = await fetch(`${baseUrl}/api/solicitacoes/fila-equivalencia-equiparacao`, {
+        headers: headers(usuarioProfessorId, 'PROF'),
+      })
+      const fila = await response.json() as Array<{ id: number; modalidade: string }>
+
+      expect(response.status).toBe(200)
+      expect(fila.map(({ id }) => id)).toEqual(expect.arrayContaining([equivalenciaId, equiparacaoId]))
+      expect(fila.some(({ id }) => id === paeId)).toBe(false)
+    })
+
+    it('entrega dossiê, histórico e comprovantes sem expor caminhos privados', async () => {
+      const solicitacaoId = await criarEquivalenciaEmAnalise()
+      const response = await fetch(`${baseUrl}/api/solicitacoes/${solicitacaoId}/dossie-equivalencia`, {
+        headers: headers(usuarioProfessorId, 'PROF'),
+      })
+      const dossie = await response.json() as {
+        modalidade: string
+        descricao_atividade: string
+        carga_horaria_solicitada: number
+        aluno: { usuario: { nome: string } }
+        documentos: Array<{ id: number; tipo: string; url_acesso: string; caminho_seguro?: string }>
+        historico_status: Array<{ status_novo: string }>
+      }
+
+      expect(response.status).toBe(200)
+      expect(dossie).toMatchObject({
+        modalidade: 'Equivalência Profissional',
+        descricao_atividade: 'Atividade profissional de desenvolvimento de sistemas.',
+        carga_horaria_solicitada: 120,
+        aluno: { usuario: { nome: 'Aluno Regular' } },
+      })
+      expect(dossie.documentos).toHaveLength(1)
+      expect(dossie.documentos[0]?.tipo).toBe('COMPROVANTE_VINCULO')
+      expect(dossie.documentos[0]).not.toHaveProperty('caminho_seguro')
+      expect(dossie.historico_status.map(({ status_novo }) => status_novo)).toContain('Em análise acadêmica')
+
+      const arquivo = await fetch(`${baseUrl}${dossie.documentos[0]?.url_acesso}`, {
+        headers: { authorization: `Bearer ${token(usuarioProfessorId, 'PROF')}` },
+      })
+      expect(arquivo.status).toBe(200)
+      expect(arquivo.headers.get('content-type')).toContain('application/pdf')
+    })
+
+    it('exige justificativa e horas no deferimento parcial', async () => {
+      const solicitacaoId = await criarEquivalenciaEmAnalise()
+      const semJustificativa = await fetch(`${baseUrl}/api/solicitacoes/${solicitacaoId}/parecer-equivalencia`, {
+        method: 'POST',
+        headers: headers(usuarioProfessorId, 'PROF'),
+        body: JSON.stringify({ resultado: 'Indeferido', justificativa: '    ' }),
+      })
+      const semHoras = await fetch(`${baseUrl}/api/solicitacoes/${solicitacaoId}/parecer-equivalencia`, {
+        method: 'POST',
+        headers: headers(usuarioProfessorId, 'PROF'),
+        body: JSON.stringify({
+          resultado: 'Deferido Parcialmente',
+          justificativa: 'Reconhecer somente as atividades correlatas ao curso.',
+        }),
+      })
+
+      expect(semJustificativa.status).toBe(400)
+      expect(semHoras.status).toBe(400)
+      expect((await SolicitacaoModel.findByPk(solicitacaoId))?.status).toBe('Em análise acadêmica')
+      expect(await ParecerModel.count({ where: { solicitacao_id: solicitacaoId } })).toBe(0)
+    })
+
+    it('só aceita deliberação para solicitação de equivalência em análise acadêmica', async () => {
+      const responseCriacao = await criarSolicitacaoEquivalenciaEquiparacao()
+      const { id } = await responseCriacao.json() as { id: number }
+      const response = await fetch(`${baseUrl}/api/solicitacoes/${id}/parecer-equivalencia`, {
+        method: 'POST',
+        headers: headers(usuarioProfessorId, 'PROF'),
+        body: JSON.stringify({
+          resultado: 'Indeferido',
+          justificativa: 'A documentação não comprova experiência compatível com o curso.',
+        }),
+      })
+
+      expect(response.status).toBe(409)
+      expect((await SolicitacaoModel.findByPk(id))?.status).toBe('Rascunho')
+      expect(await ParecerModel.count({ where: { solicitacao_id: id } })).toBe(0)
+    })
+
+    it('grava deferimentos integral e parcial com transição e auditoria atômicas', async () => {
+      const integralId = await criarEquivalenciaEmAnalise()
+      const integralResponse = await fetch(`${baseUrl}/api/solicitacoes/${integralId}/parecer-equivalencia`, {
+        method: 'POST',
+        headers: headers(usuarioProfessorId, 'PROF'),
+        body: JSON.stringify({
+          resultado: 'Deferido Integralmente',
+          justificativa: 'A experiência apresentada corresponde à carga horária e aos objetivos curriculares.',
+        }),
+      })
+      const integralParecer = await ParecerModel.findOne({ where: { solicitacao_id: integralId } })
+      const integralHistorico = await HistoricoStatusModel.findOne({
+        where: { solicitacao_id: integralId, status_novo: 'Deferido' },
+      })
+
+      const parcialId = await criarEquivalenciaEmAnalise()
+      const parcialResponse = await fetch(`${baseUrl}/api/solicitacoes/${parcialId}/parecer-equivalencia`, {
+        method: 'POST',
+        headers: headers(usuarioCoordenacaoId, 'COORD'),
+        body: JSON.stringify({
+          resultado: 'Deferido Parcialmente',
+          horas_reconhecidas: 80,
+          justificativa: 'Reconhecer as atividades de suporte técnico correlatas ao curso.',
+        }),
+      })
+      const parcialParecer = await ParecerModel.findOne({ where: { solicitacao_id: parcialId } })
+      const parcialHistorico = await HistoricoStatusModel.findOne({
+        where: { solicitacao_id: parcialId, status_novo: 'Parcial' },
+      })
+
+      expect(integralResponse.status).toBe(200)
+      expect((await SolicitacaoModel.findByPk(integralId))?.status).toBe('Deferido')
+      expect(integralParecer).toMatchObject({
+        avaliador_id: usuarioProfessorId,
+        resultado: 'Deferido Integralmente',
+        horas_reconhecidas: null,
+      })
+      expect(integralHistorico).toMatchObject({
+        status_anterior: 'Em análise acadêmica',
+        status_novo: 'Deferido',
+        autor_id: usuarioProfessorId,
+      })
+
+      expect(parcialResponse.status).toBe(200)
+      expect((await SolicitacaoModel.findByPk(parcialId))?.status).toBe('Parcial')
+      expect(parcialParecer).toMatchObject({
+        avaliador_id: usuarioCoordenacaoId,
+        resultado: 'Deferido Parcialmente',
+        justificativa: 'Reconhecer as atividades de suporte técnico correlatas ao curso.',
+        horas_reconhecidas: 80,
+        checklist: { justificativa: 'Reconhecer as atividades de suporte técnico correlatas ao curso.' },
+      })
+      expect(parcialHistorico).toMatchObject({
+        status_anterior: 'Em análise acadêmica',
+        status_novo: 'Parcial',
+        autor_id: usuarioCoordenacaoId,
+      })
+    })
+
+    it('rejeita horas reconhecidas acima da carga solicitada', async () => {
+      const solicitacaoId = await criarEquivalenciaEmAnalise()
+      const response = await fetch(`${baseUrl}/api/solicitacoes/${solicitacaoId}/parecer-equivalencia`, {
+        method: 'POST',
+        headers: headers(usuarioProfessorId, 'PROF'),
+        body: JSON.stringify({
+          resultado: 'Deferido Parcialmente',
+          horas_reconhecidas: 121,
+          justificativa: 'Reconhecer as atividades demonstradas no comprovante.',
+        }),
+      })
+
+      expect(response.status).toBe(422)
+      expect((await SolicitacaoModel.findByPk(solicitacaoId))?.status).toBe('Em análise acadêmica')
+      expect(await ParecerModel.count({ where: { solicitacao_id: solicitacaoId } })).toBe(0)
+    })
+
+    it('registra indeferimento com justificativa e histórico', async () => {
+      const solicitacaoId = await criarEquivalenciaEmAnalise()
+      const justificativa = 'A documentação não comprova experiência compatível com o curso.'
+      const response = await fetch(`${baseUrl}/api/solicitacoes/${solicitacaoId}/parecer-equivalencia`, {
+        method: 'POST',
+        headers: headers(usuarioProfessorId, 'PROF'),
+        body: JSON.stringify({ resultado: 'Indeferido', justificativa }),
+      })
+      const parecer = await ParecerModel.findOne({ where: { solicitacao_id: solicitacaoId } })
+      const historico = await HistoricoStatusModel.findOne({
+        where: { solicitacao_id: solicitacaoId, status_novo: 'Indeferido' },
+      })
+
+      expect(response.status).toBe(200)
+      expect((await SolicitacaoModel.findByPk(solicitacaoId))?.status).toBe('Indeferido')
+      expect(parecer).toMatchObject({
+        resultado: 'Indeferido',
+        justificativa,
+        horas_reconhecidas: null,
+      })
+      expect(historico).toMatchObject({
+        status_anterior: 'Em análise acadêmica',
+        status_novo: 'Indeferido',
+        motivo: justificativa,
+      })
     })
   })
 })

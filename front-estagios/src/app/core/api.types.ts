@@ -143,3 +143,51 @@ export interface DossiePae extends Solicitacao {
   historico_status: HistoricoSolicitacao[]
   pareceres: ParecerPae[]
 }
+
+export type ResultadoParecerEquivalencia =
+  | 'Deferido Integralmente'
+  | 'Deferido Parcialmente'
+  | 'Indeferido'
+
+export interface SolicitacaoFilaEquivalencia {
+  id: number
+  modalidade: 'Equivalência Profissional' | 'Equiparação Acadêmica'
+  status: 'Em análise acadêmica'
+  criada_em: string
+  enviada_em: string | null
+  descricao_atividade: string | null
+  carga_horaria_solicitada: number | null
+  aluno: {
+    id: number
+    matricula: string
+    usuario: { id: number; nome: string }
+  }
+  curso: { id: number; nome: string } | null
+}
+
+export interface DocumentoDossieEquivalencia extends DocumentoSolicitacao {
+  solicitacao_id: number
+  url_acesso: string
+}
+
+export interface ParecerEquivalencia {
+  id: number
+  solicitacao_id: number
+  avaliador_id: number
+  resultado: ResultadoParecerEquivalencia
+  justificativa: string
+  checklist: { justificativa: string } | ChecklistPae[]
+  horas_reconhecidas: number | null
+  data: string
+  avaliador?: { id: number; nome: string }
+}
+
+export interface DossieEquivalencia extends Solicitacao {
+  aluno: Aluno & {
+    usuario?: { id: number; nome: string; email: string }
+  }
+  curso: Curso | null
+  documentos: DocumentoDossieEquivalencia[]
+  historico_status: HistoricoSolicitacao[]
+  pareceres: ParecerEquivalencia[]
+}
