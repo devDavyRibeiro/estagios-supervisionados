@@ -41,24 +41,32 @@ Construir um protótipo funcional para gerenciamento de estágios com controle d
    ```
 3. **Executar as Migrações e Povoar Banco (Seed):**
    ```bash
-   npm run db:migrate
-   npm run db:seed
+   cd back-estagios
+   npm install
+   npm run migrate
+   npm run seed
    ```
 4. **Iniciar a Aplicação:**
    ```bash
+   cd back-estagios
    # Executar Backend e Frontend
    npm run dev
    ```
 
 ### 2.3 Credenciais Fictícias para Teste
-| Perfil | E-mail de Teste | Senha | Acesso |
-| :--- | :--- | :--- | :--- |
-| **Aluno** | `aluno@fatec.sp.gov.br` | `Senha123!` | Visualização própria, submissão e relatórios |
-| **Secretaria** | `secretaria@fatec.sp.gov.br` | `Senha123!` | Triagem documental, protocolo e devoluções |
-| **Professor** | `professor@fatec.sp.gov.br` | `Senha123!` | Análise de PAE, relatórios e parecer técnico |
-| **Coordenação** | `coordenacao@fatec.sp.gov.br` | `Senha123!` | Equivalência, equiparação e PPC |
-| **Direção** | `direcao@fatec.sp.gov.br` | `Senha123!` | Formalização final e assinatura simulada |
-| **Administrador** | `admin@fatec.sp.gov.br` | `Senha123!` | Gestão de cadastros e perfis |
+O seed de demonstração cria as contas abaixo e demais perfis auxiliares. A senha padrão é `123456` (armazenada com hash bcrypt).
+
+| Perfil | E-mail de Teste | Acesso |
+| :--- | :--- | :--- |
+| **Administrador** | `adm@estagios.test` | Administração técnica |
+| **Secretaria** | `maria.secretaria@estagios.test` | Triagem e conferência documental |
+| **Professor** | `alan.turing@estagios.test` | Análise de PAE e relatório final |
+| **Coordenação** | `ada.lovelace@estagios.test` | Análise de equivalência |
+| **Direção** | `roberto.diretor@estagios.test` | Formalização simulada |
+| **Aluno** | `aluno.cd.regular@estagios.test` | Solicitação regular concluída |
+| **Aluno** | `aluno.irregular@estagios.test` | Teste do bloqueio RN-01 |
+
+O seeder inclui cenários de estágio concluído, correção documental, devolução de PAE e deferimento parcial. A API não persiste tentativas bloqueadas por matrícula irregular ou por ausência de previsão de equiparação no PPC; por isso, o aluno irregular é cadastrado sem solicitação, enquanto o estado terminal do cenário do PPC é apenas demonstrativo.
 
 ### 2.4 API de cadastros (Card 02)
 
