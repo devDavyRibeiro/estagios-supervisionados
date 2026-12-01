@@ -1,126 +1,187 @@
-# Sistema de Gestão de Estágios Supervisionados# README — Sistema Web de Gestão de Estágios Supervisionados
----
+# Sistema de Gestão de Estágios Supervisionados
+
+> **Aviso de escopo demonstrativo (RN-16):** Este projeto é um protótipo acadêmico. Não substitui o SEI nem sistemas acadêmicos corporativos, não integra com esses serviços e não emite assinaturas eletrônicas com validade jurídica oficial. As etapas de formalização registradas no sistema têm caráter exclusivamente demonstrativo.
 
 > ⚠️ **Nota de Transparência e Desenvolvimento Assistido por IA:**
-> Os **cards do Product Backlog**, **critérios de aceite**, **diagramas de arquitetura (DER e Sequência)** e a **matriz de rastreabilidade** presentes nesta documentação foram gerados por **Inteligência Artificial (IA)**, sob estrita **supervisão, revisão e validação técnica do desenvolvedor responsável**, garantindo total aderência às regras institucionais da CESU/Centro Paula Souza.
+> Os **cards do Product Backlog**, **critérios de aceite**, **diagrama de arquitetura (DER)** e códigos a presentes nesta documentação foram gerados por **Inteligência Artificial (IA)**, sob estrita **supervisão, revisão e validação técnica do desenvolvedor responsável**.
 
----
+## 1. Visão geral
 
-## 1. Sobre o Projeto
+Aplicação web para cadastrar cursos, alunos e concedentes e acompanhar solicitações de estágio supervisionado. O fluxo cobre estágio regular, equivalência profissional e equiparação acadêmica, com documentos PDF, análise por perfil, pareceres motivados e histórico de transições.
 
-O **Sistema Web de Gestão de Estágios Supervisionados** é uma aplicação web responsiva projetada para digitalizar, organizar e acompanhar o ciclo de vida dos processos de **Estágio Regular**, **Equivalência Profissional** e **Equiparação Acadêmica**. O sistema centraliza a submissão de documentos, validações de requisitos, fluxo de análise acadêmica, histórico de pareceres e registros de horas.
+O modelo relacional implementado possui oito tabelas: `users`, `cursos`, `concedentes`, `alunos`, `solicitacoes`, `documentos`, `historico_status` e `pareceres`. Não há tabelas separadas para Plano de Atividades, Registro de Horas ou Relatório: essas informações são representadas pelas solicitações, documentos e pareceres.
 
-### 1.1 Objetivo Geral
-Construir um protótipo funcional para gerenciamento de estágios com controle de acesso por perfis, workflow de aprovação motivada, trilha de auditoria imutável e emissão de comprovantes.
+## 2. Arquitetura e tecnologias
 
-### 1.2 Limites e Isenções do Projeto (MVP)
-* **Ambiente Demonstrativo:** Este é um sistema acadêmico de demonstração e **não substitui** o sistema SEI, sistemas acadêmicos oficiais, assinatura eletrônica homologada ou convênios institucionais reais.
-* **Sem Emissão de Assinatura Oficial:** As etapas de assinatura e deferimento registram a ciência administrativa e pedagógica no banco de dados para fins de simulação de workflow.
+| Camada | Tecnologias |
+|---|---|
+| Frontend | Angular 22, TypeScript, HTML e CSS responsivo |
+| Backend | Node.js, Express 5 e TypeScript |
+| Persistência e ORM | SQLite, Sequelize 6 e `sequelize-typescript` |
+| Validação | Zod |
+| Autenticação e autorização | JWT, `bcryptjs` e autorização por perfil (RBAC) |
+| Upload de arquivos | Multer; arquivos PDF privados com limite de 5 MB |
+| Documentação da API | OpenAPI/Swagger UI |
 
----
+O backend atende por padrão em `http://localhost:3000`; o frontend usa `http://localhost:3000/api` e é servido pelo Angular em `http://localhost:4200`.
 
-## 2. Instruções de Instalação e Execução Local
+## 3. Modelo de dados relacional
 
-### 2.1 Requisitos Mínimos
-* **Node.js** (v18+) ou **.NET SDK** (8.0+) conforme a *stack* backend adotada.
-* **SQLite** (banco de dados relacional embarcado) ou **PostgreSQL**.
-* Gerenciador de pacotes (`npm`, `yarn` ou `dotnet CLI`).
+![Diagrama entidade-relacionamento](./img/der-estagios.png)
 
-### 2.2 Passos para Execução
-1. **Clonar o Repositório:**
-   ```bash
-   git clone https://github.com/seu-usuario/gestao-estagios-fatec.git
-   cd gestao-estagios-fatec
-   ```
-2. **Configurar Variáveis de Ambiente:**
-   Crie um arquivo `.env` na raiz do backend baseado no `.env.example`:
-   ```env
-   PORT=5000
-   DATABASE_URL="file:./dev.db"
-   JWT_SECRET="chave_secreta_para_testes_ficticios"
-   ```
-3. **Executar as Migrações e Povoar Banco (Seed):**
-   ```bash
-   cd back-estagios
-   npm install
-   npm run migrate
-   npm run seed
-   ```
-4. **Iniciar a Aplicação:**
-   ```bash
-   cd back-estagios
-   # Executar Backend e Frontend
-   npm run dev
-   ```
 
-### 2.3 Credenciais Fictícias para Teste
-O seed de demonstração cria as contas abaixo e demais perfis auxiliares. A senha padrão é `123456` (armazenada com hash bcrypt).
+## 4. Instalação e execução local
 
-| Perfil | E-mail de Teste | Acesso |
-| :--- | :--- | :--- |
-| **Administrador** | `adm@estagios.test` | Administração técnica |
-| **Secretaria** | `maria.secretaria@estagios.test` | Triagem e conferência documental |
-| **Professor** | `alan.turing@estagios.test` | Análise de PAE e relatório final |
-| **Coordenação** | `ada.lovelace@estagios.test` | Análise de equivalência |
-| **Direção** | `roberto.diretor@estagios.test` | Formalização simulada |
-| **Aluno** | `aluno.cd.regular@estagios.test` | Solicitação regular concluída |
-| **Aluno** | `aluno.irregular@estagios.test` | Teste do bloqueio RN-01 |
+### Pré-requisitos
 
-O seeder inclui cenários de estágio concluído, correção documental, devolução de PAE e deferimento parcial. A API não persiste tentativas bloqueadas por matrícula irregular ou por ausência de previsão de equiparação no PPC; por isso, o aluno irregular é cadastrado sem solicitação, enquanto o estado terminal do cenário do PPC é apenas demonstrativo.
+- Git.
+- Node.js 22.12 ou superior e npm.
 
-### 2.4 API de cadastros (Card 02)
+### Preparar o backend
 
-No backend (`back-estagios`), execute `npm run migrate` para criar as tabelas de cursos, alunos e concedentes. Inicie o servidor e consulte `/api-docs` para os schemas completos e exemplos. Todas as rotas abaixo exigem JWT Bearer de perfil `ADM`/`SEC` (também aceitos os nomes legados `admin`/`secretaria`); perfis de aluno recebem HTTP 403.
+No terminal, a partir da raiz do repositório:
 
-| Recurso | Rotas |
-| :--- | :--- |
-| Cursos | `GET/POST /api/cursos`, `GET/PUT/DELETE /api/cursos/:id` |
-| Alunos | `GET/POST /api/alunos`, `GET/PUT/DELETE /api/alunos/:id` |
-| Concedentes | `GET/POST /api/concedentes`, `GET/PUT/DELETE /api/concedentes/:id` |
+```bash
+cd back-estagios
+npm install
+```
 
-O cadastro de aluno exige `usuario_id`, `matricula`, `curso_id` e `situacao_matricula` (`Regular` ou `Irregular`). Ao cadastrar uma conta com perfil `ALU`/`ALUNO`, envie também `matricula`, `curso_id` e `situacao_matricula` no corpo de `POST /api/usuarios`; a conta e o registro de aluno são gravados atomicamente. A consulta de alunos aceita os filtros `curso_id` e `situacao_matricula`. Exclusões são físicas e respeitam as FKs; por isso, um curso vinculado a alunos não pode ser removido.
+Crie `back-estagios/.env` para o ambiente local:
 
-### 2.5 Solicitação de estágio regular (Card 03)
+```env
+PORT=3000
+JWT_SECRET=troque-por-um-segredo-local
+HASH=10
+DB_STORAGE=database.sqlite
+UPLOAD_DIR=private-uploads
+```
 
-As rotas abaixo exigem JWT Bearer de perfil `ALU`/`ALUNO`. Crie a solicitação sem arquivos (`POST /api/solicitacoes`) informando `concedente_id` e `responsavel_seguro` (`Concedente` ou `Instituição`); o curso é obtido do cadastro do aluno e matrícula irregular é bloqueada. Anexe TCE e PAE separadamente em `POST /api/solicitacoes/:id/documentos` usando multipart/form-data (`tipo` e `arquivo`): somente PDFs de até 5 MB são aceitos e armazenados no diretório privado configurado por `UPLOAD_DIR` (padrão `private-uploads`). Depois, `POST /api/solicitacoes/:id/enviar` exige ambos os documentos e registra as transições auditáveis para `Em conferência`. `GET /api/solicitacoes/minhas` lista as solicitações do aluno e `GET /api/solicitacoes/:id` retorna detalhes apenas ao titular. Execute `npm run migrate` no backend para criar as tabelas deste fluxo.
+`JWT_SECRET` é necessário para autenticação; `HASH` define o custo do bcrypt para contas criadas pela API. Use valores próprios para qualquer ambiente que não seja local. Os padrões do backend para banco e uploads são `database.sqlite` e `private-uploads`.
 
----
+Crie o banco e carregue os dados demonstrativos:
 
-## 3. Product Backlog e Cards de Histórias de Usuário (Método ARO)
+```bash
+npm run migrate
+npm run seed
+```
 
-Os cards abaixo estão organizados por **prioridade decrescente** e utilizam a estrutura **ARO (Ação, Razão e Objetivo)**. Cada card acompanha seu **checklist de critérios de aceite** para validação durante os testes e revisões de sprint.
+Inicie o backend:
 
----
+```bash
+npm run dev
+```
 
-### 🟢 ALTA PRIORIDADE — MVP ESSENCIAL
+### Preparar o frontend
 
-#### **Card 01 — US-01: Autenticação e Controle de Acesso por Perfil**
-* **Prioridade:** Alta
-* **Perfil / Ator:** Todos os Perfis (`ALU`, `SEC`, `PROF`, `COORD`, `DIR`, `ADM`)
-* **Ação (A):** Realizar login com credenciais seguras e acessar uma interface restrita ao meu perfil.
-* **Razão (R):** Para garantir a segurança das informações e proibir que um usuário execute ações fora da sua competência.
-* **Objetivo (O):** Impedir acessos não autorizados e assegurar a validação de permissões no backend.
+Em outro terminal, a partir da raiz do repositório:
 
-**Checklist / Critérios de Aceite:**
-Com base na nota **"Escopo e validação"** e nas diretrizes da documentação oficial do projeto, o **Product Backlog** foi reescrito para explicitar a separação entre as **automações técnicas de responsabilidade do sistema** (validação de formato, tamanho, titularidade do arquivo, bloqueio por falta de anexo e registro imutável de auditoria) e a **validação humana formal e pedagógica** realizada pela Secretaria, Professores, Coordenação e Direção (conferência visual de vias/assinaturas e pareceres motivados nas tabelas `Parecer` e `HistoricoStatus`).
+```bash
+cd front-estagios
+npm install
+npm start
+```
 
----
+Acesse `http://localhost:4200`. O backend deve estar ativo na porta 3000. A interface Swagger da API fica em `http://localhost:3000/api-docs`.
 
-### **Personas do Projeto Mapeadas**
-* **`[ALU]` Aluno:** Solicitante do estágio/equivalência, responsável pelo preenchimento dos dados, anexação de documentos e envio de relatórios.
-* **`[SEC]` Secretaria / Setor de Estágios:** Validador administrativo responsável pela conferência visual de documentos e gestão do fluxo.
-* **`[PROF]` Professor Responsável:** Avaliador técnico-pedagógico do PAE e dos relatórios de acompanhamento.
-* **`[COORD]` Coordenação de Curso:** Avaliador da pertinência ao PPC e das solicitações de equivalência/equiparação.
-* **`[DIR]` Direção:** Instância final responsável pela assinatura/ciência simulada do dossiê.
-* **`[ADM]` Administrador Técnico:** Gerenciador de contas, perfis e parâmetros operacionais.
+Para validar as instalações:
 
----
+```bash
+# Em back-estagios
+npm run build
+npm test
 
-## **PRODUCT BACKLOG REESCRITO E PRIORIZADO**
+# Em front-estagios
+npm run build
+npm test
+```
 
----
+> **Banco de dados existente:** as migrations e o seed não apagam dados já presentes. Para reproduzir as quantidades e cenários demonstrativos sem registros antigos, use um banco local vazio. Faça backup antes de qualquer limpeza manual.
 
-### 🟢 **ALTA PRIORIDADE — MVP ESSENCIAL**
+## 5. Credenciais fictícias de teste
+
+Todas as contas criadas pelo seed usam a senha `123456`, armazenada com hash bcrypt. Os endereços abaixo usam o domínio reservado `.test`.
+
+| Perfil | Nome | E-mail | Uso principal |
+|---|---|---|---|
+| `ADM` | Administrador Técnico | `adm@estagios.test` | Gestão técnica e cadastros |
+| `SEC` | Maria Secretaria | `maria.secretaria@estagios.test` | Conferência documental |
+| `SEC` | Carlos Triagem | `carlos.triagem@estagios.test` | Triagem e devolução de pendências |
+| `PROF` | Prof. Alan Turing | `alan.turing@estagios.test` | Análise do PAE e relatório final |
+| `PROF` | Prof. Paulo Freire | `paulo.freire@estagios.test` | Avaliação técnico-pedagógica |
+| `COORD` | Coord. Ada Lovelace | `ada.lovelace@estagios.test` | Avaliação de equivalência |
+| `COORD` | Coord. Oscar Niemeyer | `oscar.niemeyer@estagios.test` | Avaliação acadêmica |
+| `DIR` | Diretor Roberto Santos | `roberto.diretor@estagios.test` | Formalização demonstrativa |
+| `ALU` | Beatriz Almeida | `aluno.cd.regular@estagios.test` | Estágio regular concluído |
+| `ALU` | Lucas Ferreira | `aluno.obras.pendencia@estagios.test` | Correção documental |
+| `ALU` | Camila Souza | `aluno.cd.pae@estagios.test` | Devolução de PAE |
+| `ALU` | Rafael Oliveira | `aluno.obras.equivalencia@estagios.test` | Equivalência profissional |
+| `ALU` | Mariana Costa | `aluno.obras.equiparacao@estagios.test` | Demonstração do bloqueio por PPC |
+| `ALU` | João Martins | `aluno.irregular@estagios.test` | Teste do bloqueio por matrícula irregular |
+
+## 6. Funcionalidades, cards, regras e reduções de escopo
+
+### Perfis e responsabilidades
+
+| Perfil | Responsabilidades principais |
+|---|---|
+| `ADM` | Administração e gestão dos cadastros. |
+| `SEC` | Gestão de cadastros, conferência documental e triagem de solicitações. |
+| `ALU` | Criar e acompanhar as próprias solicitações, anexar documentos e responder a pendências. |
+| `PROF` | Avaliar PAE, equivalência/equiparação e relatório final. |
+| `COORD` | Avaliar PAE e solicitações de equivalência/equiparação e relatório final. |
+| `DIR` | Formalizar solicitações aprovadas e registrar a assinatura simulada. |
+
+### Fluxo implementado
+
+1. O aluno elegível cria uma solicitação em `Rascunho`.
+2. No estágio regular, anexa TCE e PAE; o envio encaminha a solicitação para `Em conferência`.
+3. A Secretaria confere os documentos e encaminha para análise acadêmica ou devolve com justificativa.
+4. Professor/Coordenação registra parecer do PAE ou analisa a solicitação de equivalência/equiparação.
+5. Após aprovação acadêmica, a Direção pode formalizar a solicitação; o sistema registra `Formalizado` e `Em execução`.
+6. O aluno envia o relatório final; Professor/Coordenação avalia e conclui ou devolve para correção.
+7. As transições são registradas em `historico_status`, com autor, motivo e data/hora.
+
+### Matriz de requisitos RN, RF e RNF
+
+Os identificadores RF/RNF organizam os requisitos funcionais e não funcionais do projeto. A situação indica o atendimento observado na implementação atual; itens parciais ou fora do MVP estão identificados como tais.
+
+| ID | Tipo | Requisito | Situação / evidência |
+|---|---|---|---|
+| RN-01 | RN | Impedir solicitações para aluno com matrícula irregular ou sem curso vinculado. | **Implementado:** a API bloqueia a criação antes de persistir a solicitação. |
+| RN-02 | RN | Associar a solicitação à modalidade e ao curso do aluno; respeitar as regras do curso. | **Implementado:** o curso vem do cadastro do aluno e a modalidade é validada. |
+| RN-03 | RN | Exigir TCE e PAE para enviar estágio regular à Secretaria. | **Implementado:** o envio é recusado se faltar qualquer um dos documentos. |
+| RN-04 | RN | Permitir que a Secretaria encaminhe ou devolva a solicitação após conferência documental. | **Implementado:** a devolução exige motivo e registra a transição. |
+| RN-05 | RN | Avaliar a compatibilidade técnico-pedagógica do PAE. | **Implementado:** avaliação humana com checklist; o sistema não julga o mérito automaticamente. |
+| RN-06 | RN | Devolver PAE incompatível com justificativa antes da formalização. | **Implementado:** parecer e histórico registram a justificativa e a pendência. |
+| RN-07 | RN | Reservar a formalização final à Direção após as aprovações anteriores. | **Implementado:** o backend verifica a conferência da Secretaria e o parecer favorável do PAE. |
+| RN-08 | RN | Registrar o responsável pelo seguro sem permitir contratação própria pelo aluno. | **Implementado:** os valores aceitos são `Concedente` ou `Instituição`. |
+| RN-09 | RN | Acompanhar relatórios periódicos e o encerramento do estágio. | **Parcial:** envio e avaliação do relatório final estão implementados; relatórios semestrais não fazem parte do MVP. |
+| RN-10 | RN | Impedir novo estágio regular enquanto houver outro em andamento. | **Implementado:** solicitações regulares em estados ativos bloqueiam nova abertura. |
+| RN-11 | RN | Exigir dados e documentos para análise de equivalência/equiparação. | **Parcial:** são exigidos descrição, carga horária e ao menos um documento comprobatório; os tipos específicos de comprovante não são todos obrigatórios. |
+| RN-12 | RN | Permitir equiparação acadêmica somente quando prevista no PPC do curso. | **Implementado:** a API bloqueia a criação se o curso não permitir equiparação. |
+| RN-13 | RN | Registrar decisão motivada e horas reconhecidas em equivalência. | **Implementado:** parecer exige justificativa; deferimento parcial exige horas reconhecidas. |
+| RN-14 | RN | Restringir operações por perfil e registrar as mudanças de estado. | **Implementado:** rotas autorizadas por perfil e eventos registrados em `historico_status`. |
+| RN-15 | RN | Validar e armazenar uploads de forma controlada. | **Implementado:** PDF, extensão, cabeçalho, titularidade e limite de 5 MB são verificados; correções preservam versões anteriores. |
+| RN-16 | RN | Informar que o sistema é demonstrativo e não substitui assinatura oficial ou SEI. | **Implementado:** aviso exibido na formalização; sem integração institucional ou validade jurídica. |
+| RF-01 | RF | Autenticar usuários e restringir o acesso conforme o perfil. | **Implementado:** login com JWT, senhas bcrypt e autorização por perfil. |
+| RF-02 | RF | Cadastrar e manter usuários, alunos, cursos e concedentes. | **Implementado:** endpoints e telas de cadastro disponíveis para os perfis autorizados. |
+| RF-03 | RF | Criar e acompanhar solicitações de estágio regular, equivalência e equiparação. | **Implementado:** abertura, consulta própria e transições de workflow. |
+| RF-04 | RF | Anexar documentos PDF às solicitações. | **Implementado:** upload privado com validações; versões anteriores são mantidas nas correções. |
+| RF-05 | RF | Disponibilizar fila de conferência e ações para a Secretaria. | **Implementado:** consulta da fila, visualização de arquivos, encaminhamento, devolução e indeferimento administrativo. |
+| RF-06 | RF | Permitir avaliação acadêmica do PAE e de equivalência/equiparação. | **Implementado:** checklist, parecer motivado, decisão e horas reconhecidas quando aplicável. |
+| RF-07 | RF | Formalizar solicitações aprovadas pela Direção. | **Implementado:** transições para `Formalizado` e `Em execução`, com assinatura demonstrativa. |
+| RF-08 | RF | Enviar e avaliar relatórios de estágio. | **Parcial:** cobre o relatório final; não há submissão de relatórios parciais periódicos. |
+| RF-10 | RF | Consultar histórico de status e pareceres da solicitação. | **Implementado:** linha do tempo disponível nos detalhes e fluxos operacionais. |
+| RF-11 | RF | Exportar comprovante consolidado da solicitação em PDF. | **Não implementado no MVP:** o sistema exibe/serve PDFs anexados, mas não gera comprovante. |
+| RF-12 | RF | Exibir indicadores operacionais por perfil. | **Implementado:** dashboard apresenta filas e contagens conforme o perfil autenticado. |
+| RNF-01 | RNF | Proteger autenticação, autorização e arquivos enviados. | **Implementado na aplicação:** JWT, bcrypt, RBAC, uploads privados e validação de PDF. |
+| RNF-02 | RNF | Limitar o sistema a uso acadêmico demonstrativo, sem validade oficial ou integração ao SEI. | **Implementado como limite de escopo:** aviso apresentado ao usuário; integrações externas não existem. |
+| RNF-03 | RNF | Oferecer interface responsiva. | **Implementado:** layout adaptável para diferentes larguras de tela. |
+| RNF-04 | RNF | Manter usabilidade e acessibilidade da interface. | **Parcial:** formulários apresentam rótulos e mensagens de validação; não foi realizada auditoria formal de acessibilidade. |
+| RNF-05 | RNF | Preservar integridade referencial dos dados relacionais. | **Implementado:** chaves estrangeiras e restrições definidas nas migrations. |
+| RNF-06 | RNF | Manter trilha de auditoria rastreável e sem edição pela API. | **Implementado na aplicação:** transições são inseridas com autor, motivo e data/hora; não há rota para editar ou excluir eventos. |
+
+### Cards
 
 #### **Card 01 — US-01: Autenticação e Controle de Acesso por Perfil**
 * **Prioridade:** Alta (Essencial)
@@ -280,9 +341,6 @@ Com base na nota **"Escopo e validação"** e nas diretrizes da documentação o
   2. Exibir visualmente a linha do tempo com a data/hora, o responsável, o motivo e a transição realizada ao consultar o detalhe da solicitação (CA-11).
 
 ---
-
-### 🟡 **MÉDIA PRIORIDADE — UTILITÁRIOS E PAINÉIS COMPLEMENTARES**
-
 #### **Card 12 — US-12: Pesquisa e Filtros de Solicitações**
 * **Prioridade:** Média
 * **Perfil / Ator:** Secretaria `[SEC]` / Coordenação `[COORD]`
@@ -321,49 +379,105 @@ Com base na nota **"Escopo e validação"** e nas diretrizes da documentação o
 
 ---
 
-### **Resumo da Dinâmica de Responsabilidades (Sistema vs. Humano)**
+### Simplificações do MVP
 
-| Etapa / Card | Função do Sistema (Automação Técnica) | Função Humana (Secretaria / Professores / Direção) |
+- **RN-09:** o escopo foi reduzido a um `RELATORIO_FINAL`; não há emissão ou controle de relatórios parciais semestrais.
+- **Cards 11 e 13:** a trilha de auditoria aparece junto aos detalhes e fluxos das solicitações; o dashboard existe em `/dashboard` e apresenta indicadores de acordo com o perfil autenticado.
+- **Card 12:** existem buscas textuais nas telas de cadastro, mas não há filtros avançados combináveis para filas de solicitações.
+- **Card 14:** não existe exportação de comprovante PDF. Os PDFs aceitos são documentos enviados pelos usuários e servidos de forma autenticada.
+- O sistema não executa OCR, não valida a autenticidade ou o mérito do conteúdo dos documentos e não realiza assinatura eletrônica oficial.
+- O backend rejeita a equiparação de um curso sem previsão no PPC antes de persistir a solicitação. Da mesma forma, a matrícula irregular é bloqueada antes da criação; o esquema não possui uma tabela para armazenar tentativas recusadas.
+
+## 7. Evidências de validação e fluxo ponta a ponta
+
+As capturas abaixo documentam as principais etapas exercitadas na interface. Elas estão organizadas na ordem do fluxo: autenticação, abertura e envio, triagem, correção, avaliação acadêmica, formalização e encerramento. Os arquivos de img/imagem são referenciados a partir da raiz do repositório.
+
+### 7.1 Autenticação e acesso conforme o perfil
+
+O usuário informa suas credenciais e acessa o painel correspondente ao perfil autenticado.
+
+![Tela de login](img/login.png)
+![Painel inicial do aluno](img/dash-board-aluno.png)
+
+### 7.2 Abertura da solicitação e validação da matrícula
+
+As imagens registram a tentativa bloqueada para matrícula irregular, o ajuste do cadastro do aluno e a abertura bem-sucedida da solicitação após a regularização.
+
+![Tentativa de abertura bloqueada para matrícula irregular](img/image.png)
+![Vinculação do aluno a um curso para regularização da matrícula](img/image-1.png)
+![Abertura da solicitação após regularização](img/image-2.png)
+
+### 7.3 Anexação de TCE e PAE
+
+O aluno anexa os documentos obrigatórios e envia a solicitação para a fila de conferência da Secretaria.
+
+![Anexação de TCE e PAE em PDF](img/image-3.png)
+![Solicitação enviada à Secretaria para conferência](img/image-4.png)
+
+### 7.4 Fila da Secretaria e conferência documental
+
+As capturas mostram a fila de triagem, a consulta dos documentos e as ações disponíveis para encaminhar, devolver ou indeferir a solicitação.
+
+![Fila da Secretaria com solicitação selecionada para conferência](img/image-5.png)
+![Conferência dos documentos e ações da Secretaria](img/image-6.png)
+
+### 7.5 Devolução por pendência
+
+Após a devolução, o aluno visualiza o motivo da pendência e pode iniciar a correção.
+
+![Aviso de solicitação devolvida para correção](img/image-7.png)
+![Detalhe da solicitação com motivo da pendência e ação para corrigir](img/image-8.png)
+
+### 7.6 Avaliação técnico-pedagógica do PAE
+
+O avaliador consulta o dossiê e os arquivos anexados, preenche o checklist e justifica os itens pendentes antes de devolver o PAE.
+
+![Dossiê do estágio regular e documentos para análise](img/image-10.png)
+![Checklist do PAE com justificativas para pendências](img/image-11.png)
+
+### 7.7 Correção e reenvio pelo aluno
+
+O aluno consulta as justificativas, confere as versões dos documentos já enviados e anexa a correção sem sobrescrever o histórico anterior.
+
+![Tela de correção com pendências e histórico de arquivos preservado](img/image-12.png)
+
+### 7.8 Formalização demonstrativa pela Direção
+
+A Direção revisa a fila, consulta as conferências e pareceres anteriores e registra a formalização demonstrativa. A tela informa que a ação não substitui assinatura oficial.
+
+![Fila de solicitações aguardando assinatura da Direção](img/image-13.png)
+![Dossiê aprovado e ação de formalização demonstrativa](img/image-14.png)
+
+### 7.9 Relatório final e encerramento
+
+O aluno envia o relatório final; o avaliador pode homologar o encerramento ou devolver o documento para adequação. A última captura mostra o processo concluído.
+
+![Envio do relatório final pelo aluno](img/image-15.png)
+![Avaliação do relatório final pelo responsável acadêmico](img/image-16.png)
+![Solicitação com status Concluído](img/image-17.png)
+
+### 7.10 Trilha de auditoria
+
+A linha do tempo apresenta as transições de status e os motivos registrados durante o ciclo da solicitação.
+
+![Histórico de status da solicitação na área do aluno](img/image-9.png)
+
+## 8. Documentação da API
+
+Com o backend em execução, consulte a interface interativa em [`http://localhost:3000/api-docs`](http://localhost:3000/api-docs). O login é feito em `POST /api/usuarios/login`; os endpoints de cadastros e solicitações são descritos no OpenAPI.
+
+## 9. Tabela de Responsabilidades
+A tabela a seguir apresenta a divisão clara de atribuições entre a **automação técnica executada pelo Sistema** e as **validações formais e pedagógicas sob responsabilidade humana** (Secretaria, Professores e Coordenação), conforme estabelecido na documentação do projeto:
+
+| Etapa / Aspecto da Análise | Responsabilidade do Sistema (Automação Técnica) | Responsabilidade Humana (Secretaria / Professores / Coordenação) |
 | :--- | :--- | :--- |
-| **Upload de TCE e PAE (Card 03)** | Valida formato (`.pdf`), tamanho (5MB), titularidade e **bloqueia o envio se faltar arquivo**. | **Nenhuma.** O aluno realiza a anexação direta. |
-| **Triagem Documental (Card 05)** | Restringe acesso ao perfil Secretaria, salva justificativa e atualiza status para `Aguardando correção`. | **Conferência visual de assinaturas e vias.** Registra a justificativa obrigatoriamente se devolver. |
-| **Análise do PAE (Card 07)** | Exibe os dados/anexos, salva a decisão na tabela `Parecer` e registra a auditoria. | **Avaliação técnico-pedagógica de mérito.** Avalia compatibilidade do PAE e registra parecer motivado. |
-| **Equivalência / Equiparação (Card 08)** | Checa previsão no PPC (bloqueia equiparação sem PPC) e salva carga horária reconhecida. | **Julgamento de mérito.** Analisa comprovações e define se defere (integral/parcial) ou indefere com justificativa. |
-| **Formalização Final (Card 09)** | **Recusa assinatura se faltarem pareceres anteriores**; grava a ciência simulada. | **Assinatura/ciência da Direção.** Valida visualmente o dossiê consolidado e registra o aceite final. |
+| **Upload e Integridade Técnica dos Arquivos** | **Valida extensão (`.pdf`), tamanho máximo (5MB), titularidade do aluno** e armazena os metadados em diretório privado seguro. | **Nenhuma nesta etapa.** A submissão dos arquivos é feita diretamente pelo aluno. |
+| **Presença de Documentos Obrigatórios** | **Bloqueia o envio ao workflow** caso faltem arquivos obrigatórios exigidos (como o TCE e o PAE para estágio regular ou comprovantes de vínculo). | **Conferência de integridade:** A Secretaria visualiza os PDFs para confirmar se **todas as vias e páginas necessárias estão presentes**. |
+| **Conferência de Assinaturas e Vias** | **NÃO realiza leitura por OCR, checagem automática de assinaturas nem validação de veracidade dos PDFs**. | **Análise formal (Secretaria):** Analisa visualmente os arquivos para conferir se as **assinaturas do aluno e da empresa concedente foram efetuadas**. |
+| **Elegibilidade de Matrícula e PPC** | **Bloqueia solicitações de alunos com matrícula *Irregular*** e verifica se o curso possui permissão de equiparação no PPC (`permite_equiparacao`). | **Validação de exceções:** A Coordenação atua no julgamento de casos institucionais específicos e na adequação de diretrizes curriculares. |
+| **Avaliação Pedagógica do PAE** | **Disponibiliza os anexos para consulta** e restringe a rota às permissões dos perfis autorizados (`PROF`/`COORD`). | **Julgamento de mérito (Professor):** Avalia se as **atividades, técnicas descritas, cronograma e carga horária são compatíveis** com a matriz do curso. |
+| **Equivalência e Equiparação de Horas** | **Controla os formatos de resposta aceitos** (Integral, Parcial ou Indeferido) e persiste o número de horas reconhecidas. | **Deliberação acadêmica (Coordenação/Professor):** Examina a documentação comprobatória de experiência ou projetos para **definir o aproveitamento de carga horária**. |
+| **Avaliação do Relatório Final** | **Registra a entrega do relatório de encerramento** e transiciona a solicitação para o estado de avaliação. | **Homologação acadêmica (Professor):** Analisa a consistência do relatório final e o cumprimento efetivo das atividades e horas declaradas. |
+| **Registro de Devoluções e Pareceres** | **Exige o preenchimento de justificativa motivada** e grava o evento imutavelmente nas tabelas `Parecer` e `HistoricoStatus`. | **Redação do parecer justificatório:** A Secretaria ou o Professor escrevem o **motivo detalhado das pendências ou decisões** para orientar o aluno. |
 
 ---
-
-## 4. Diagramas do Sistema
-
-### 4.1 Diagrama de Entidade-Relacionamento (DER Conceitual)
-
-<img width="1431" height="982" alt="der_gestao_estagio" src="img/der_gestao_estagio.png" />
-
----
-
-### 4.2 Diagrama de Sequência (Workflow do Processo)
-
-<img width="1390" height="3102" alt="sequencia_gestao_estagio" src="img/sequencia_gestao_estagio.png" />
-
----
-
-## 5. Matriz de Rastreabilidade de Regras de Negócio (RNs)
-
-| ID | Regra de Negócio | Card no Backlog | Requisito / Critério Atendido |
-| :--- | :--- | :---: | :--- |
-| **RN-01** | Bloquear envio de estágio regular se matrícula estiver irregular. | **US-02, US-03** | RF-02, CA-01 |
-| **RN-02** | Exigir identificação da modalidade e curso antes de abrir solicitação. | **US-02, US-03, US-04** | RF-03 |
-| **RN-03** | Exigir TCE e PAE para formalização do estágio regular. | **US-03, US-05** | RF-04, CA-02 |
-| **RN-04** | Não encaminhar para análise acadêmica se a documentação estiver incompleta. | **US-05** | RF-05, CA-03 |
-| **RN-05** | O PAE deve descrever atividades, técnicas, duração e compatibilidade. | **US-07** | RF-06 |
-| **RN-06** | PAE incompatível deve ser devolvido com justificativa antes da assinatura. | **US-07** | RF-06, CA-05 |
-| **RN-07** | Direção assina por último, após conferência prévia. | **US-09** | RF-07, CA-06 |
-| **RN-08** | Registrar responsável pelo seguro de acidentes sem permitir declaração pelo aluno. | **US-03** | RF-03 |
-| **RN-09** | Exigir relatórios periódicos em intervalos de no máximo 6 meses. | **US-10** | RF-08 |
-| **RN-10** | Novo estágio regular só é liberado após conclusão do anterior. | **US-10** | RF-08, CA-10 |
-| **RN-11** | Equivalência exige comprovação de vínculo, descrição técnica e horas. | **US-04, US-08** | RF-03, RF-06 |
-| **RN-12** | Equiparação acadêmica exige previsão explícita no PPC do curso. | **US-02, US-04, US-08** | RF-02, CA-07 |
-| **RN-13** | Decisão de horas deve aceitar *integral*, *parcial* ou *indeferido* com justificativa. | **US-08** | RF-06, CA-08 |
-| **RN-14** | Somente perfis autorizados alteram estados; mudanças geram auditoria. | **US-01 a US-11** | RF-01, RF-10, CA-11 |
-| **RN-15** | Uploads devem ser validados quanto a tipo, tamanho e titularidade. | **US-03, US-04, US-06** | RF-04, RNF-01 |
-| **RN-16** | O sistema não emite assinatura oficial, não integra SEI nem valida convênio auto. | **US-01, US-03, US-09, US-14** | RNF-02, Limite do Projeto |
