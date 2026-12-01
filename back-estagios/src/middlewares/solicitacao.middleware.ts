@@ -62,3 +62,21 @@ export const validarTitularidadeUploadCorrecao: RequestHandler = async (_req, re
     res.status(500).json({ erro: 'Não foi possível validar a solicitação para correção.' })
   }
 }
+
+export const validarTitularidadeUploadRelatorio: RequestHandler = async (_req, res, next) => {
+  const usuario = res.locals.usuarioAutenticado as { id: number }
+  const solicitacaoId = res.locals.solicitacaoId as number
+
+  try {
+    await solicitacaoService.validarUploadRelatorio(solicitacaoId, usuario.id)
+    next()
+  } catch (error) {
+    if (error instanceof SolicitacaoError) {
+      res.status(error.status).json({ erro: error.message })
+      return
+    }
+
+    console.error('Não foi possível validar a solicitação para envio de relatório.', error)
+    res.status(500).json({ erro: 'Não foi possível validar a solicitação para envio de relatório.' })
+  }
+}

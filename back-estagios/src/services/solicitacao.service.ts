@@ -17,7 +17,9 @@ import type {
   CriarSolicitacaoEquivalenciaEquiparacao,
   AvaliarEquivalencia,
   AvaliarPae,
+  AvaliarRelatorio,
   TipoDocumento,
+  TipoRelatorio,
   FormalizarSolicitacao,
 } from '../schemas/solicitacao.schema.js'
 import { SolicitacaoError } from '../utils/solicitacao-error.js'
@@ -121,6 +123,30 @@ async function obterSolicitacaoPaeEmAnalise(solicitacaoId: number, transaction?:
   const solicitacao = await obterSolicitacaoEmAnalise(solicitacaoId, transaction)
   if (solicitacao.modalidade !== 'Estágio Regular') {
     throw new SolicitacaoError(404, 'Solicitação de estágio regular não encontrada para avaliação do PAE.')
+  }
+  return solicitacao
+}
+
+async function obterSolicitacaoRelatorioEmAvaliacao(
+  solicitacaoId: number,
+  transaction?: Transaction,
+) {
+  const solicitacao = await SolicitacaoModel.findByPk(solicitacaoId, { transaction })
+  if (!solicitacao) throw new SolicitacaoError(404, 'Solicitação não encontrada.')
+  if (solicitacao.modalidade !== 'Estágio Regular') {
+    throw new SolicitacaoError(404, 'Solicitação de estágio regular não encontrada para avaliação do relatório.')
+  }
+  if (solicitacao.status !== 'Em avaliação final') {
+    throw new SolicitacaoError(409, 'A solicitação não está aguardando avaliação do relatório final.')
+  }
+
+  const relatorioFinal = await DocumentoModel.findOne({
+    where: { solicitacao_id: solicitacao.id, tipo: 'RELATORIO_FINAL' },
+    order: [['data_envio', 'DESC'], ['id', 'DESC']],
+    transaction,
+  })
+  if (!relatorioFinal) {
+    throw new SolicitacaoError(422, 'Não foi encontrado um relatório final para avaliação.')
   }
   return solicitacao
 }
@@ -353,6 +379,29 @@ export const solicitacaoService = {
   criar: async (usuarioId: number, dados: CriarSolicitacao) => sequelize.transaction(async (transaction) => {
     const { aluno, cursoId } = await obterAlunoElegivel(usuarioId, transaction)
 
+    const estagioAtivo = await SolicitacaoModel.findOne({
+      where: {
+        aluno_id: aluno.id,
+        modalidade: 'Estágio Regular',
+        status: {
+          [Op.in]: [
+            'Enviado',
+            'Em conferência',
+            'Aguardando correção',
+            'Em análise acadêmica',
+            'Aguardando assinatura',
+            'Formalizado',
+            'Em execução',
+            'Em avaliação final',
+          ],
+        },
+      },
+      transaction,
+    })
+    if (estagioAtivo) {
+      throw new SolicitacaoError(409, 'Conclua o estágio regular em andamento antes de abrir outro.')
+    }
+
     const concedente = await ConcedenteModel.findByPk(dados.concedente_id, { transaction })
     if (!concedente) throw new SolicitacaoError(400, 'A empresa concedente informada não foi encontrada.')
 
@@ -409,6 +458,22 @@ export const solicitacaoService = {
     if (solicitacao.status !== 'Aguardando correção') {
       throw new SolicitacaoError(422, 'Documentos corrigidos só podem ser anexados quando a solicitação aguarda correção.')
     }
+  },
+
+  validarUploadRelatorio: async (solicitacaoId: number, usuarioId: number): Promise<void> => {
+    const solicitacao = await obterSolicitacaoDoAluno(solicitacaoId, usuarioId)
+    if (solicitacao.modalidade !== 'Estágio Regular') {
+      throw new SolicitacaoError(422, 'Relatórios finais só podem ser enviados em solicitações de estágio regular.')
+    }
+    if (solicitacao.status === 'Em execução') return
+    if (solicitacao.status === 'Aguardando correção') {
+      const ultimaDevolucao = await HistoricoStatusModel.findOne({
+        where: { solicitacao_id: solicitacao.id, status_novo: 'Aguardando correção' },
+        order: [['data_hora', 'DESC'], ['id', 'DESC']],
+      })
+      if (ultimaDevolucao?.status_anterior === 'Em avaliação final') return
+    }
+    throw new SolicitacaoError(409, 'O relatório final só pode ser enviado durante a execução ou após devolução do parecer final.')
   },
 
   adicionarDocumento: async (
@@ -470,6 +535,73 @@ export const solicitacaoService = {
     const { caminho_seguro: _caminhoSeguro, ...dadosDocumento } =
       documento.get({ plain: true }) as Record<string, unknown> & { caminho_seguro: string }
     return dadosDocumento
+  }),
+
+  adicionarRelatorio: async (
+    solicitacaoId: number,
+    usuarioId: number,
+    tipo: TipoRelatorio,
+    nomeArquivo: string,
+    caminhoSeguro: string,
+  ) => sequelize.transaction(async (transaction) => {
+    const solicitacao = await obterSolicitacaoDoAluno(solicitacaoId, usuarioId, transaction)
+    if (solicitacao.modalidade !== 'Estágio Regular') {
+      throw new SolicitacaoError(422, 'Relatórios finais só podem ser enviados em solicitações de estágio regular.')
+    }
+
+    const statusAnterior = solicitacao.status
+    if (statusAnterior !== 'Em execução' && statusAnterior !== 'Aguardando correção') {
+      throw new SolicitacaoError(409, 'A solicitação não está disponível para envio do relatório final.')
+    }
+    if (statusAnterior === 'Aguardando correção') {
+      const ultimaDevolucao = await HistoricoStatusModel.findOne({
+        where: { solicitacao_id: solicitacao.id, status_novo: 'Aguardando correção' },
+        order: [['data_hora', 'DESC'], ['id', 'DESC']],
+        transaction,
+      })
+      if (ultimaDevolucao?.status_anterior !== 'Em avaliação final') {
+        throw new SolicitacaoError(409, 'A solicitação aguarda correção em uma etapa anterior ao relatório final.')
+      }
+    }
+
+    const dataEnvio = agora()
+    const documento = await DocumentoModel.create({
+      solicitacao_id: solicitacao.id,
+      tipo,
+      nome_arquivo: basename(nomeArquivo).slice(0, 255),
+      caminho_seguro: caminhoSeguro,
+      enviado_por: usuarioId,
+      data_envio: dataEnvio,
+    }, { transaction })
+
+    const [atualizadas] = await SolicitacaoModel.update(
+      { status: 'Em avaliação final' },
+      {
+        where: { id: solicitacao.id, status: statusAnterior },
+        transaction,
+      },
+    )
+    if (atualizadas !== 1) {
+      throw new SolicitacaoError(409, 'A solicitação não está mais disponível para envio do relatório final.')
+    }
+
+    await HistoricoStatusModel.create({
+      solicitacao_id: solicitacao.id,
+      status_anterior: statusAnterior,
+      status_novo: 'Em avaliação final',
+      autor_id: usuarioId,
+      motivo: statusAnterior === 'Aguardando correção'
+        ? 'Relatório final corrigido reenviado pelo aluno para avaliação.'
+        : 'Relatório final enviado pelo aluno para avaliação.',
+      data_hora: dataEnvio,
+    }, { transaction })
+
+    const { caminho_seguro: _caminhoSeguro, ...dadosDocumento } =
+      documento.get({ plain: true }) as Record<string, unknown> & { caminho_seguro: string }
+    return {
+      documento: dadosDocumento,
+      status: 'Em avaliação final',
+    }
   }),
 
   buscarPendencias: async (solicitacaoId: number, usuarioId: number) => {
@@ -811,6 +943,153 @@ export const solicitacaoService = {
       pareceres: pareceres.map(serializarRegistro),
     }
   },
+
+  listarFilaAvaliacaoRelatorio: async () => {
+    const solicitacoes = await SolicitacaoModel.findAll({
+      where: { status: 'Em avaliação final', modalidade: 'Estágio Regular' },
+      attributes: ['id', 'modalidade', 'status', 'criada_em', 'enviada_em'],
+      include: [
+        {
+          model: AlunoModel,
+          attributes: ['id', 'matricula'],
+          include: [{ model: UserModel, attributes: ['id', 'nome'] }],
+        },
+        { model: CursoModel, attributes: ['id', 'nome', 'carga_horaria_estagio'] },
+      ],
+      order: [['enviada_em', 'ASC'], ['id', 'ASC']],
+    })
+    if (!solicitacoes.length) return []
+
+    const relatorios = await DocumentoModel.findAll({
+      where: {
+        solicitacao_id: { [Op.in]: solicitacoes.map(({ id }) => id) },
+        tipo: 'RELATORIO_FINAL',
+      },
+      attributes: ['solicitacao_id', 'data_envio'],
+      order: [['data_envio', 'DESC'], ['id', 'DESC']],
+    })
+    const dataEnvioPorSolicitacao = new Map<number, Date>()
+    for (const relatorio of relatorios) {
+      if (!dataEnvioPorSolicitacao.has(relatorio.solicitacao_id)) {
+        dataEnvioPorSolicitacao.set(relatorio.solicitacao_id, relatorio.data_envio)
+      }
+    }
+
+    return solicitacoes
+      .map((solicitacao) => ({
+        ...serializarRegistro(solicitacao),
+        relatorio_final_enviado_em: dataEnvioPorSolicitacao.get(solicitacao.id)?.toISOString() ?? null,
+      }))
+      .sort((a, b) => Date.parse(a.relatorio_final_enviado_em ?? '') - Date.parse(b.relatorio_final_enviado_em ?? ''))
+  },
+
+  buscarDossieRelatorio: async (solicitacaoId: number) => {
+    const solicitacao = await obterSolicitacaoRelatorioEmAvaliacao(solicitacaoId)
+    const [aluno, curso, concedente, documentos, historico, pareceres] = await Promise.all([
+      AlunoModel.findByPk(solicitacao.aluno_id, {
+        attributes: ['id', 'matricula', 'situacao_matricula'],
+        include: [{ model: UserModel, attributes: ['id', 'nome', 'email'] }],
+      }),
+      CursoModel.findByPk(solicitacao.curso_id),
+      solicitacao.concedente_id
+        ? ConcedenteModel.findByPk(solicitacao.concedente_id)
+        : Promise.resolve(null),
+      DocumentoModel.findAll({
+        where: { solicitacao_id: solicitacao.id, tipo: 'RELATORIO_FINAL' },
+        attributes: ['id', 'solicitacao_id', 'tipo', 'nome_arquivo', 'data_envio'],
+        order: [['data_envio', 'ASC'], ['id', 'ASC']],
+      }),
+      HistoricoStatusModel.findAll({
+        where: { solicitacao_id: solicitacao.id },
+        order: [['data_hora', 'ASC'], ['id', 'ASC']],
+      }),
+      ParecerModel.findAll({
+        where: { solicitacao_id: solicitacao.id },
+        include: [{ model: UserModel, attributes: ['id', 'nome', 'perfil'] }],
+        order: [['data', 'ASC'], ['id', 'ASC']],
+      }),
+    ])
+
+    return {
+      ...serializarRegistro(solicitacao),
+      aluno: aluno ? serializarRegistro(aluno) : null,
+      curso: curso ? serializarRegistro(curso) : null,
+      concedente: concedente ? serializarRegistro(concedente) : null,
+      documentos: documentos.map((documento) => ({
+        ...serializarRegistro(documento),
+        url_acesso: `/api/solicitacoes/${solicitacao.id}/documentos/${documento.id}/arquivo-relatorio`,
+      })),
+      historico_status: historico.map(serializarRegistro),
+      pareceres: pareceres.map(serializarRegistro),
+    }
+  },
+
+  buscarArquivoRelatorio: async (solicitacaoId: number, documentoId: number) => {
+    const solicitacao = await obterSolicitacaoRelatorioEmAvaliacao(solicitacaoId)
+    const documento = await DocumentoModel.findOne({
+      where: {
+        id: documentoId,
+        solicitacao_id: solicitacao.id,
+        tipo: 'RELATORIO_FINAL',
+      },
+    })
+    if (!documento) throw new SolicitacaoError(404, 'Relatório final não encontrado.')
+
+    return {
+      caminho: await resolverArquivoPrivado(documento.caminho_seguro),
+      nome: basename(documento.nome_arquivo),
+    }
+  },
+
+  avaliarRelatorio: async (
+    solicitacaoId: number,
+    usuarioId: number,
+    dados: AvaliarRelatorio,
+  ) => sequelize.transaction(async (transaction) => {
+    const solicitacao = await obterSolicitacaoRelatorioEmAvaliacao(solicitacaoId, transaction)
+    const aprovado = dados.decisao === 'APROVAR'
+    const statusNovo = aprovado ? 'Concluído' : 'Aguardando correção'
+    const resultado = aprovado ? 'Deferido' : 'Aguardando correção'
+    const justificativa = dados.justificativa.trim()
+    const data = agora()
+
+    const [atualizadas] = await SolicitacaoModel.update(
+      { status: statusNovo },
+      {
+        where: { id: solicitacao.id, status: 'Em avaliação final' },
+        transaction,
+      },
+    )
+    if (atualizadas !== 1) {
+      throw new SolicitacaoError(409, 'A solicitação não está mais aguardando avaliação do relatório final.')
+    }
+
+    const parecer = await ParecerModel.create({
+      solicitacao_id: solicitacao.id,
+      avaliador_id: usuarioId,
+      resultado,
+      justificativa,
+      checklist: { justificativa },
+      horas_reconhecidas: null,
+      data,
+    }, { transaction })
+
+    await HistoricoStatusModel.create({
+      solicitacao_id: solicitacao.id,
+      status_anterior: 'Em avaliação final',
+      status_novo: statusNovo,
+      autor_id: usuarioId,
+      motivo: justificativa,
+      data_hora: data,
+    }, { transaction })
+
+    const atualizada = await SolicitacaoModel.findByPk(solicitacao.id, { transaction })
+    if (!atualizada) throw new SolicitacaoError(404, 'Solicitação não encontrada.')
+    return {
+      ...serializarRegistro(atualizada),
+      parecer: serializarRegistro(parecer),
+    }
+  }),
 
   buscarDossieFormalizacao: async (solicitacaoId: number) => {
     const solicitacao = await obterSolicitacaoAguardandoAssinatura(solicitacaoId)

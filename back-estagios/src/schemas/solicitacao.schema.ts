@@ -22,6 +22,15 @@ export const enviarDocumentoSchema = z.object({
   ]),
 }).strict()
 
+export const enviarRelatorioSchema = z.object({
+  tipo: z.literal('RELATORIO_FINAL'),
+}).strict()
+
+export const avaliarRelatorioSchema = z.object({
+  decisao: z.enum(['APROVAR', 'DEVOLVER']),
+  justificativa: z.string().trim().min(5).max(2000),
+}).strict()
+
 export const motivoTriagemSchema = z.object({
   motivo: z.string().trim().min(5).max(2000),
 }).strict()
@@ -109,7 +118,9 @@ export type CriarSolicitacao = z.infer<typeof criarSolicitacaoSchema>
 export type CriarSolicitacaoEquivalenciaEquiparacao =
   z.infer<typeof criarSolicitacaoEquivalenciaEquiparacaoSchema>
 export type TipoDocumento = z.infer<typeof enviarDocumentoSchema>['tipo']
+export type TipoRelatorio = z.infer<typeof enviarRelatorioSchema>['tipo']
 export type MotivoTriagem = z.infer<typeof motivoTriagemSchema>
 export type AvaliarPae = z.infer<typeof avaliarPaeSchema>
 export type AvaliarEquivalencia = z.infer<typeof avaliarEquivalenciaSchema>
+export type AvaliarRelatorio = z.infer<typeof avaliarRelatorioSchema>
 export type FormalizarSolicitacao = z.infer<typeof formalizarSolicitacaoSchema>

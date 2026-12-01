@@ -219,9 +219,11 @@
             <span class="eyebrow">PENDÊNCIA</span>
             <strong>{{ motivoPendencia(item) || 'A solicitação precisa de ajustes.' }}</strong>
           </div>
-          <a class="button button-primary" [routerLink]="['/solicitacoes', item.id, 'correcao']">
-            Corrigir solicitação
-          </a>
+          @if (!correcaoRelatorio(item)) {
+            <a class="button button-primary" [routerLink]="['/solicitacoes', item.id, 'correcao']">
+              Corrigir solicitação
+            </a>
+          }
         </div>
       }
 
@@ -241,6 +243,44 @@
         </div>
       } @else {
         <p class="subtle-text">Ainda não há documentos anexados.</p>
+      }
+
+      @if (exibirRelatorios(item)) {
+        <div class="subsection-heading history-heading">
+          <div><span class="eyebrow">ENCERRAMENTO</span><h3>Relatórios finais enviados</h3></div>
+        </div>
+        @if (relatorios(item).length) {
+          <div class="document-list">
+            @for (relatorio of relatorios(item); track relatorio.id) {
+              <div class="document-item">
+                <span class="pdf-mark">PDF</span>
+                <span class="document-name">
+                  <strong>Relatório final</strong>
+                  <small>{{ relatorio.nome_arquivo }} · {{ formatarData(relatorio.data_envio) }}</small>
+                </span>
+                <span class="document-check" aria-label="Enviado">✓</span>
+              </div>
+            }
+          </div>
+        } @else {
+          <p class="subtle-text">Ainda não há relatório final entregue.</p>
+        }
+        @if (podeEnviarRelatorio(item)) {
+          <form class="upload-form" (submit)="$event.preventDefault(); enviarRelatorioFinal(relatorioInput)">
+            <label class="form-field upload-file">
+              <span>Relatório final em PDF (até 5 MB)</span>
+              <input #relatorioInput type="file" accept=".pdf,application/pdf" (change)="selecionarArquivo($event)">
+            </label>
+            <button class="button button-primary upload-button" type="submit" [disabled]="enviando() || !arquivoSelecionado()">
+              {{ enviando() ? 'Enviando...' : correcaoRelatorio(item) ? 'Reenviar relatório corrigido' : 'Enviar relatório final' }}
+            </button>
+          </form>
+          @if (correcaoRelatorio(item)) {
+            <p class="field-hint">O novo arquivo será encaminhado ao professor para nova avaliação.</p>
+          }
+        } @else if (item.status === 'Em avaliação final') {
+          <p class="field-hint">O relatório final foi enviado e aguarda avaliação do professor.</p>
+        }
       }
 
       @if (podeAnexar(item)) {

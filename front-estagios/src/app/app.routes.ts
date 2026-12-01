@@ -14,7 +14,6 @@ import { CorrecaoSolicitacaoComponent } from './pages/correcao-solicitacao.compo
 import { DashboardComponent } from './pages/dashboard.component'
 import { LoginComponent } from './pages/login.component'
 import { PerfilAlunoComponent } from './pages/perfil-aluno.component'
-import { SolicitacoesComponent } from './pages/solicitacoes.component'
 import { TriagemComponent } from './pages/triagem.component'
 
 export const routes: Routes = [
@@ -32,6 +31,18 @@ export const routes: Routes = [
     loadComponent: () => import('./pages/formalizacao-direcao.page')
       .then((module) => module.FormalizacaoDirecaoPage),
     canActivate: [authGuard, direcaoGuard],
+  },
+  {
+    path: 'avaliacao-relatorios/:id',
+    loadComponent: () => import('./pages/avaliacao-relatorio.component')
+      .then((module) => module.AvaliacaoRelatorioComponent),
+    canActivate: [authGuard, avaliadorAcademicoGuard],
+  },
+  {
+    path: 'avaliacao-relatorios',
+    loadComponent: () => import('./pages/avaliacao-relatorio.component')
+      .then((module) => module.AvaliacaoRelatorioComponent),
+    canActivate: [authGuard, avaliadorAcademicoGuard],
   },
   {
     path: 'avaliacao-pae/:id',
@@ -72,7 +83,8 @@ export const routes: Routes = [
   },
   {
     path: 'solicitacoes',
-    component: SolicitacoesComponent,
+    loadComponent: () => import('./pages/solicitacoes.component')
+      .then((module) => module.SolicitacoesComponent),
     canActivate: [authGuard, alunoGuard],
   },
   { path: '', pathMatch: 'full', redirectTo: 'dashboard' },

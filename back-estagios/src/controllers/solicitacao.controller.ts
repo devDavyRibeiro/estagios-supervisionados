@@ -8,6 +8,8 @@ import type {
   MotivoTriagem,
   FormalizarSolicitacao,
   TipoDocumento,
+  TipoRelatorio,
+  AvaliarRelatorio,
 } from '../schemas/solicitacao.schema.js'
 import { SolicitacaoError } from '../utils/solicitacao-error.js'
 import { removerArquivoUpload } from '../utils/upload-file.js'
@@ -93,6 +95,27 @@ export async function anexarDocumentoCorrecao(req: Request, res: Response): Prom
   } catch (error) {
     await removerArquivoUpload(req.file.path)
     responderErroSolicitacao(res, error, 'Não foi possível anexar o documento corrigido.')
+  }
+}
+
+export async function anexarRelatorio(req: Request, res: Response): Promise<void> {
+  const { usuarioId, solicitacaoId } = contexto(req, res)
+  if (!req.file) {
+    res.status(400).json({ erro: 'O arquivo do relatório é obrigatório.' })
+    return
+  }
+
+  try {
+    res.status(201).json(await solicitacaoService.adicionarRelatorio(
+      solicitacaoId,
+      usuarioId,
+      (req.body as { tipo: TipoRelatorio }).tipo,
+      req.file.originalname,
+      req.file.path,
+    ))
+  } catch (error) {
+    await removerArquivoUpload(req.file.path)
+    responderErroSolicitacao(res, error, 'Não foi possível anexar o relatório final.')
   }
 }
 
@@ -330,6 +353,62 @@ export async function avaliarSolicitacaoPae(req: Request, res: Response): Promis
     ))
   } catch (error) {
     responderErroSolicitacao(res, error, 'Não foi possível registrar o parecer técnico-pedagógico.')
+  }
+}
+
+export async function listarFilaAvaliacaoRelatorio(_req: Request, res: Response): Promise<void> {
+  try {
+    res.status(200).json(await solicitacaoService.listarFilaAvaliacaoRelatorio())
+  } catch (error) {
+    responderErroSolicitacao(res, error, 'Não foi possível carregar a fila de relatórios finais.')
+  }
+}
+
+export async function buscarDossieRelatorio(_req: Request, res: Response): Promise<void> {
+  const solicitacaoId = res.locals.solicitacaoId as number
+  try {
+    res.status(200).json(await solicitacaoService.buscarDossieRelatorio(solicitacaoId))
+  } catch (error) {
+    responderErroSolicitacao(res, error, 'Não foi possível consultar o dossiê do relatório final.')
+  }
+}
+
+export async function visualizarRelatorio(_req: Request, res: Response): Promise<void> {
+  const solicitacaoId = res.locals.solicitacaoId as number
+  const documentoId = res.locals.documentoId as number
+  try {
+    const arquivo = await solicitacaoService.buscarArquivoRelatorio(solicitacaoId, documentoId)
+    res.type('application/pdf')
+    res.setHeader('Content-Disposition', `inline; filename*=UTF-8''${encodeURIComponent(arquivo.nome)}`)
+    res.sendFile(arquivo.caminho, (error) => {
+      if (!error) return
+      if (res.headersSent) {
+        console.error('Falha ao transmitir relatório para avaliação.', error)
+        return
+      }
+
+      const status = 'code' in error && error.code === 'ENOENT' ? 404 : 500
+      console.error('Falha ao transmitir relatório para avaliação.', error)
+      res.status(status).json({
+        erro: status === 404 ? 'O arquivo do relatório não foi encontrado.' : 'Não foi possível transmitir o relatório.',
+      })
+    })
+  } catch (error) {
+    responderErroSolicitacao(res, error, 'Não foi possível abrir o relatório para avaliação.')
+  }
+}
+
+export async function avaliarRelatorio(req: Request, res: Response): Promise<void> {
+  const solicitacaoId = res.locals.solicitacaoId as number
+  const usuario = res.locals.usuarioAutenticado as { id: number }
+  try {
+    res.status(200).json(await solicitacaoService.avaliarRelatorio(
+      solicitacaoId,
+      usuario.id,
+      req.body as AvaliarRelatorio,
+    ))
+  } catch (error) {
+    responderErroSolicitacao(res, error, 'Não foi possível registrar a avaliação do relatório final.')
   }
 }
 

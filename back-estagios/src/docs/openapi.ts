@@ -554,6 +554,120 @@ export const openApiSpec = {
         },
       },
     },
+    '/api/solicitacoes/{id}/relatorios': {
+      parameters: [{ $ref: '#/components/parameters/id' }],
+      post: {
+        tags: ['Solicitações'],
+        summary: 'Enviar relatório final do estágio',
+        description: 'Recebe somente RELATORIO_FINAL em PDF, com limite de 5 MB. O envio altera o status de Em execução para Em avaliação final; após devolução, permite reenvio.',
+        security: [{ bearerAuth: [] }],
+        requestBody: {
+          required: true,
+          content: {
+            'multipart/form-data': {
+              schema: {
+                type: 'object',
+                properties: {
+                  tipo: { type: 'string', enum: ['RELATORIO_FINAL'] },
+                  arquivo: { type: 'string', format: 'binary' },
+                },
+                required: ['tipo', 'arquivo'],
+              },
+            },
+          },
+        },
+        responses: {
+          '201': { description: 'Relatório armazenado e encaminhado para avaliação.' },
+          '400': { description: 'Tipo ou arquivo PDF inválido.' },
+          '401': { description: 'Token ausente ou inválido.' },
+          '403': { description: 'A solicitação não pertence ao aluno autenticado.' },
+          '409': { description: 'Solicitação não está em execução ou aguardando correção do relatório final.' },
+          '413': { description: 'Arquivo excede 5 MB.' },
+        },
+      },
+    },
+    '/api/solicitacoes/fila-avaliacao-final': {
+      get: {
+        tags: ['Solicitações'],
+        summary: 'Listar relatórios finais aguardando avaliação',
+        security: [{ bearerAuth: [] }],
+        responses: {
+          '200': { description: 'Fila de solicitações em avaliação final.' },
+          '401': { description: 'Token ausente ou inválido.' },
+          '403': { description: 'Apenas PROF ou COORD pode consultar a fila.' },
+        },
+      },
+    },
+    '/api/solicitacoes/{id}/dossie-relatorio-final': {
+      parameters: [{ $ref: '#/components/parameters/id' }],
+      get: {
+        tags: ['Solicitações'],
+        summary: 'Consultar dossiê do relatório final',
+        security: [{ bearerAuth: [] }],
+        responses: {
+          '200': { description: 'Dados do aluno, curso, concedente, relatório, histórico e pareceres.' },
+          '401': { description: 'Token ausente ou inválido.' },
+          '403': { description: 'Apenas PROF ou COORD pode consultar o dossiê.' },
+          '404': { description: 'Solicitação de estágio regular não encontrada.' },
+          '409': { description: 'Solicitação não está em avaliação final.' },
+        },
+      },
+    },
+    '/api/solicitacoes/{id}/documentos/{documentoId}/arquivo-relatorio': {
+      parameters: [
+        { $ref: '#/components/parameters/id' },
+        {
+          name: 'documentoId',
+          in: 'path',
+          required: true,
+          schema: { type: 'integer', minimum: 1 },
+        },
+      ],
+      get: {
+        tags: ['Solicitações'],
+        summary: 'Visualizar PDF do relatório final',
+        security: [{ bearerAuth: [] }],
+        responses: {
+          '200': { description: 'PDF transmitido de forma autenticada.', content: { 'application/pdf': { schema: { type: 'string', format: 'binary' } } } },
+          '401': { description: 'Token ausente ou inválido.' },
+          '403': { description: 'Apenas PROF ou COORD pode visualizar o relatório.' },
+          '404': { description: 'Relatório ou arquivo não encontrado.' },
+          '409': { description: 'Solicitação não está em avaliação final.' },
+        },
+      },
+    },
+    '/api/solicitacoes/{id}/avaliar-relatorio': {
+      parameters: [{ $ref: '#/components/parameters/id' }],
+      post: {
+        tags: ['Solicitações'],
+        summary: 'Avaliar relatório final',
+        description: 'APROVAR conclui a solicitação. DEVOLVER exige justificativa técnica e move para Aguardando correção. Parecer e histórico são registrados atomicamente.',
+        security: [{ bearerAuth: [] }],
+        requestBody: {
+          required: true,
+          content: {
+            'application/json': {
+              schema: {
+                type: 'object',
+                properties: {
+                  decisao: { type: 'string', enum: ['APROVAR', 'DEVOLVER'] },
+                  justificativa: { type: 'string', minLength: 5, maxLength: 2000 },
+                },
+                required: ['decisao', 'justificativa'],
+              },
+            },
+          },
+        },
+        responses: {
+          '200': { description: 'Parecer, transição do status e auditoria registrados.' },
+          '400': { description: 'Decisão ou justificativa inválida.' },
+          '401': { description: 'Token ausente ou inválido.' },
+          '403': { description: 'Apenas PROF ou COORD pode avaliar o relatório.' },
+          '404': { description: 'Solicitação não encontrada.' },
+          '409': { description: 'Solicitação não está em avaliação final.' },
+        },
+      },
+    },
     '/api/solicitacoes/fila-assinatura': {
       get: {
         tags: ['Solicitações'],

@@ -2,11 +2,14 @@ import { Router } from 'express'
 import {
   anexarDocumento,
   anexarDocumentoCorrecao,
+  anexarRelatorio,
+  avaliarRelatorio,
   avaliarSolicitacaoEquivalencia,
   avaliarSolicitacaoPae,
   buscarDossieFormalizacao,
   buscarDossieEquivalencia,
   buscarDossiePae,
+  buscarDossieRelatorio,
   buscarPendencias,
   buscarMinhaSolicitacao,
   criarSolicitacao,
@@ -20,6 +23,7 @@ import {
   listarFilaConferencia,
   listarFilaAssinatura,
   listarFilaAnaliseAcademica,
+  listarFilaAvaliacaoRelatorio,
   listarFilaEquivalenciaEquiparacao,
   listarMinhasSolicitacoes,
   reenviarSolicitacao,
@@ -27,26 +31,59 @@ import {
   visualizarDocumentoConferencia,
   visualizarDocumentoEquivalencia,
   visualizarDocumentoFormalizacao,
+  visualizarRelatorio,
 } from '../controllers/solicitacao.controller.js'
 import { autenticarJWT, autorizarPerfis } from '../middlewares/auth.middleware.js'
 import { validarSchema } from '../middlewares/validar-schema.middleware.js'
-import { receberDocumento } from '../middlewares/upload-documento.middleware.js'
+import { receberDocumento, receberRelatorio } from '../middlewares/upload-documento.middleware.js'
 import {
   validarIdDocumento,
   validarIdSolicitacao,
   validarTitularidadeUpload,
   validarTitularidadeUploadCorrecao,
+  validarTitularidadeUploadRelatorio,
 } from '../middlewares/solicitacao.middleware.js'
 import {
   criarSolicitacaoEquivalenciaEquiparacaoSchema,
   avaliarEquivalenciaSchema,
   criarSolicitacaoSchema,
   avaliarPaeSchema,
+  avaliarRelatorioSchema,
   formalizarSolicitacaoSchema,
   motivoTriagemSchema,
 } from '../schemas/solicitacao.schema.js'
 
 export const solicitacaoRouter = Router()
+
+solicitacaoRouter.get(
+  '/fila-avaliacao-final',
+  autenticarJWT,
+  autorizarPerfis('PROF', 'COORD'),
+  listarFilaAvaliacaoRelatorio,
+)
+solicitacaoRouter.get(
+  '/:id/dossie-relatorio-final',
+  autenticarJWT,
+  autorizarPerfis('PROF', 'COORD'),
+  validarIdSolicitacao,
+  buscarDossieRelatorio,
+)
+solicitacaoRouter.get(
+  '/:id/documentos/:documentoId/arquivo-relatorio',
+  autenticarJWT,
+  autorizarPerfis('PROF', 'COORD'),
+  validarIdSolicitacao,
+  validarIdDocumento,
+  visualizarRelatorio,
+)
+solicitacaoRouter.post(
+  '/:id/avaliar-relatorio',
+  autenticarJWT,
+  autorizarPerfis('PROF', 'COORD'),
+  validarIdSolicitacao,
+  validarSchema(avaliarRelatorioSchema),
+  avaliarRelatorio,
+)
 
 solicitacaoRouter.get(
   '/fila-assinatura',
@@ -188,6 +225,13 @@ solicitacaoRouter.post(
   '/equivalencia-equiparacao',
   validarSchema(criarSolicitacaoEquivalenciaEquiparacaoSchema),
   criarSolicitacaoEquivalenciaEquiparacao,
+)
+solicitacaoRouter.post(
+  '/:id/relatorios',
+  validarIdSolicitacao,
+  validarTitularidadeUploadRelatorio,
+  receberRelatorio,
+  anexarRelatorio,
 )
 solicitacaoRouter.post(
   '/:id/documentos',

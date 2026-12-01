@@ -126,6 +126,17 @@ async function anexarDocumento(
   })
 }
 
+async function anexarRelatorioFinal(solicitacaoId: number, usuarioId = usuarioRegularId): Promise<Response> {
+  const form = new FormData()
+  form.append('tipo', 'RELATORIO_FINAL')
+  form.append('arquivo', new Blob(['%PDF-1.7 relatório final'], { type: 'application/pdf' }), 'relatorio-final.pdf')
+  return fetch(`${baseUrl}/api/solicitacoes/${solicitacaoId}/relatorios`, {
+    method: 'POST',
+    headers: { authorization: `Bearer ${token(usuarioId)}` },
+    body: form,
+  })
+}
+
 async function anexarDocumentoCorrecao(
   solicitacaoId: number,
   tipo: 'TCE' | 'PAE' | 'COMPROVANTE_VINCULO' | 'DESCRICAO_TECNICA' | 'RELATORIO_ORIENTADOR' | 'OUTRO',
@@ -578,7 +589,7 @@ describe('solicitações de estágio regular', () => {
 
     it('lista somente solicitações em conferência com dados resumidos do aluno', async () => {
       const emConferencia = await criarSolicitacaoEmConferencia()
-      await criarSolicitacao()
+      await criarSolicitacao(usuarioOutroId)
       const response = await fetch(`${baseUrl}/api/solicitacoes/fila-conferencia`, {
         headers: headers(usuarioSecretariaId, 'SEC'),
       })
@@ -1462,23 +1473,22 @@ describe('solicitações de estágio regular', () => {
     })
 
     it('recusa status incorreto ou ausência de aprovação anterior sem registrar formalização', async () => {
-      const statusIncorretoId = await criarSolicitacaoAguardandoAssinatura()
-      await SolicitacaoModel.update({ status: 'Em análise acadêmica' }, { where: { id: statusIncorretoId } })
-      const statusIncorreto = await fetch(`${baseUrl}/api/solicitacoes/${statusIncorretoId}/formalizar`, {
+      const solicitacaoId = await criarSolicitacaoAguardandoAssinatura(false)
+      await SolicitacaoModel.update({ status: 'Em análise acadêmica' }, { where: { id: solicitacaoId } })
+      const statusIncorreto = await fetch(`${baseUrl}/api/solicitacoes/${solicitacaoId}/formalizar`, {
         method: 'POST',
         headers: headers(usuarioDirecaoId, 'DIR'),
         body: JSON.stringify({ observacoes: 'Ciência e assinatura simulada registradas pela Direção.' }),
       })
 
-      const semAprovacaoId = await criarSolicitacaoAguardandoAssinatura(false)
-      const semAprovacao = await fetch(`${baseUrl}/api/solicitacoes/${semAprovacaoId}/formalizar`, {
+      await SolicitacaoModel.update({ status: 'Aguardando assinatura' }, { where: { id: solicitacaoId } })
+      const semAprovacao = await fetch(`${baseUrl}/api/solicitacoes/${solicitacaoId}/formalizar`, {
         method: 'POST',
         headers: headers(usuarioDirecaoId, 'DIR'),
         body: JSON.stringify({ observacoes: 'Ciência e assinatura simulada registradas pela Direção.' }),
       })
-      const semParecerProfessorId = await criarSolicitacaoAguardandoAssinatura(false)
       await HistoricoStatusModel.create({
-        solicitacao_id: semParecerProfessorId,
+        solicitacao_id: solicitacaoId,
         status_anterior: 'Em conferência',
         status_novo: 'Em análise acadêmica',
         autor_id: usuarioSecretariaId,
@@ -1486,7 +1496,7 @@ describe('solicitações de estágio regular', () => {
         data_hora: new Date('2026-11-29T12:00:00.000Z'),
       })
       const semParecerProfessor = await fetch(
-        `${baseUrl}/api/solicitacoes/${semParecerProfessorId}/formalizar`,
+        `${baseUrl}/api/solicitacoes/${solicitacaoId}/formalizar`,
         {
           method: 'POST',
           headers: headers(usuarioDirecaoId, 'DIR'),
@@ -1497,14 +1507,9 @@ describe('solicitações de estágio regular', () => {
       expect(statusIncorreto.status).toBe(422)
       expect(semAprovacao.status).toBe(422)
       expect(semParecerProfessor.status).toBe(422)
-      expect((await SolicitacaoModel.findByPk(statusIncorretoId))?.status).toBe('Em análise acadêmica')
-      expect((await SolicitacaoModel.findByPk(semAprovacaoId))?.status).toBe('Aguardando assinatura')
-      expect((await SolicitacaoModel.findByPk(semParecerProfessorId))?.status).toBe('Aguardando assinatura')
+      expect((await SolicitacaoModel.findByPk(solicitacaoId))?.status).toBe('Aguardando assinatura')
       expect(await HistoricoStatusModel.count({
-        where: { solicitacao_id: semAprovacaoId, status_novo: 'Formalizado' },
-      })).toBe(0)
-      expect(await HistoricoStatusModel.count({
-        where: { solicitacao_id: semParecerProfessorId, status_novo: 'Formalizado' },
+        where: { solicitacao_id: solicitacaoId, status_novo: 'Formalizado' },
       })).toBe(0)
     })
 
@@ -1610,6 +1615,94 @@ describe('solicitações de estágio regular', () => {
       expect(autorizado.status).toBe(200)
       expect(autorizado.headers.get('content-type')).toContain('application/pdf')
       expect(naoAutorizado.status).toBe(403)
+    })
+  })
+
+  describe('relatório final de estágio', () => {
+    it('rejeita o relatório final fora de Em execução', async () => {
+      const solicitacaoId = await criarSolicitacao()
+      const response = await anexarRelatorioFinal(solicitacaoId)
+
+      expect(response.status).toBe(409)
+      expect((await SolicitacaoModel.findByPk(solicitacaoId))?.status).toBe('Rascunho')
+      expect(await DocumentoModel.count({
+        where: { solicitacao_id: solicitacaoId, tipo: 'RELATORIO_FINAL' },
+      })).toBe(0)
+    })
+
+    it('exige justificativa para devolver o relatório final', async () => {
+      const solicitacaoId = await criarSolicitacao()
+      await SolicitacaoModel.update({ status: 'Em execução' }, { where: { id: solicitacaoId } })
+      expect((await anexarRelatorioFinal(solicitacaoId)).status).toBe(201)
+
+      const response = await fetch(`${baseUrl}/api/solicitacoes/${solicitacaoId}/avaliar-relatorio`, {
+        method: 'POST',
+        headers: headers(usuarioProfessorId, 'PROF'),
+        body: JSON.stringify({ decisao: 'DEVOLVER', justificativa: '   ' }),
+      })
+
+      expect(response.status).toBe(400)
+      expect((await SolicitacaoModel.findByPk(solicitacaoId))?.status).toBe('Em avaliação final')
+      expect(await ParecerModel.count({ where: { solicitacao_id: solicitacaoId } })).toBe(0)
+    })
+
+    it('aprova relatório final com transição, parecer e histórico', async () => {
+      const solicitacaoId = await criarSolicitacao()
+      await SolicitacaoModel.update({ status: 'Em execução' }, { where: { id: solicitacaoId } })
+      expect((await anexarRelatorioFinal(solicitacaoId)).status).toBe(201)
+
+      const response = await fetch(`${baseUrl}/api/solicitacoes/${solicitacaoId}/avaliar-relatorio`, {
+        method: 'POST',
+        headers: headers(usuarioProfessorId, 'PROF'),
+        body: JSON.stringify({
+          decisao: 'APROVAR',
+          justificativa: 'Relatório aprovado com carga horária cumprida.',
+        }),
+      })
+      const solicitacao = await SolicitacaoModel.findByPk(solicitacaoId)
+      const parecer = await ParecerModel.findOne({ where: { solicitacao_id: solicitacaoId } })
+      const historico = await HistoricoStatusModel.findOne({
+        where: { solicitacao_id: solicitacaoId, status_novo: 'Concluído' },
+      })
+
+      expect(response.status).toBe(200)
+      expect(solicitacao?.status).toBe('Concluído')
+      expect(parecer).toMatchObject({
+        avaliador_id: usuarioProfessorId,
+        resultado: 'Deferido',
+        justificativa: 'Relatório aprovado com carga horária cumprida.',
+      })
+      expect(historico).toMatchObject({
+        status_anterior: 'Em avaliação final',
+        status_novo: 'Concluído',
+        autor_id: usuarioProfessorId,
+        motivo: 'Relatório aprovado com carga horária cumprida.',
+      })
+    })
+
+    it('bloqueia novo estágio enquanto um estágio regular anterior não estiver concluído', async () => {
+      const anteriorId = await criarSolicitacao()
+      await SolicitacaoModel.update(
+        { status: 'Aguardando assinatura' },
+        { where: { id: anteriorId } },
+      )
+
+      const bloqueada = await fetch(`${baseUrl}/api/solicitacoes`, {
+        method: 'POST',
+        headers: headers(usuarioRegularId),
+        body: JSON.stringify({ concedente_id: concedenteId, responsavel_seguro: 'Concedente' }),
+      })
+      expect(bloqueada.status).toBe(409)
+
+      await SolicitacaoModel.update({ status: 'Concluído' }, { where: { id: anteriorId } })
+      const permitida = await fetch(`${baseUrl}/api/solicitacoes`, {
+        method: 'POST',
+        headers: headers(usuarioRegularId),
+        body: JSON.stringify({ concedente_id: concedenteId, responsavel_seguro: 'Concedente' }),
+      })
+
+      expect(permitida.status).toBe(201)
+      expect(await SolicitacaoModel.count({ where: { aluno_id: alunoRegularId } })).toBe(2)
     })
   })
 })

@@ -11,7 +11,10 @@
   } @else if (auth.isSecretaria()) {
     <a class="button button-primary" routerLink="/triagem">Abrir fila de conferência</a>
   } @else if (auth.isAvaliadorAcademico()) {
-    <a class="button button-primary" routerLink="/avaliacao-pae">Abrir fila de avaliação</a>
+    <div class="form-actions">
+      <a class="button button-primary" routerLink="/avaliacao-pae">Fila de PAE</a>
+      <a class="button button-secondary" routerLink="/avaliacao-relatorios">Fila de relatórios</a>
+    </div>
   } @else if (auth.isGestor()) {
     <a class="button button-primary" routerLink="/cadastros/alunos">+ Cadastrar aluno</a>
   }
@@ -127,6 +130,35 @@
           <span class="empty-mark">✓</span>
           <strong>Nenhum processo aguardando avaliação.</strong>
           <p>As solicitações encaminhadas pela Secretaria aparecerão nesta fila.</p>
+        </div>
+      }
+    </section>
+    <section class="content-panel surface">
+      <div class="section-heading">
+        <div>
+          <span class="eyebrow">ENCERRAMENTO DE ESTÁGIO</span>
+          <h2>Relatórios finais aguardando parecer</h2>
+        </div>
+        <a class="text-link" routerLink="/avaliacao-relatorios">Abrir fila <span aria-hidden="true">→</span></a>
+      </div>
+      @if (filaRelatorios().length) {
+        <div class="request-preview-list">
+          @for (item of filaRelatorios().slice(0, 4); track item.id) {
+            <a class="request-preview" [routerLink]="['/avaliacao-relatorios', item.id]">
+              <span class="request-id">#{{ item.id }}</span>
+              <span class="request-main">
+                <strong>{{ item.aluno.usuario.nome }}</strong>
+                <small>{{ item.curso?.nome || 'Curso não informado' }} · {{ item.aluno.matricula }}</small>
+              </span>
+              <span class="status-badge" [attr.data-status]="item.status">{{ item.status }}</span>
+            </a>
+          }
+        </div>
+      } @else {
+        <div class="empty-state">
+          <span class="empty-mark">✓</span>
+          <strong>Nenhum relatório final aguardando avaliação.</strong>
+          <p>Relatórios enviados pelos alunos aparecerão nesta fila.</p>
         </div>
       }
     </section>

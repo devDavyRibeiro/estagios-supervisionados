@@ -1,0 +1,196 @@
+<section class="page-heading">
+  <div>
+    <span class="eyebrow">PROFESSOR RESPONSÁVEL · COORDENAÇÃO</span>
+    <h1>{{ solicitacaoId() ? 'Avaliação do relatório final' : 'Fila de relatórios finais' }}</h1>
+    <p>Consulte o documento e registre o parecer técnico de encerramento do estágio.</p>
+  </div>
+  @if (solicitacaoId()) {
+    <a class="button button-secondary" routerLink="/avaliacao-relatorios">Voltar à fila</a>
+  } @else {
+    <button class="button button-secondary" type="button" (click)="carregarFila()" [disabled]="carregandoFila()">
+      Atualizar fila
+    </button>
+  }
+</section>
+
+@if (erro()) { <div class="alert alert-error" role="alert">{{ erro() }}</div> }
+@if (sucesso()) { <div class="alert alert-success" role="status">{{ sucesso() }}</div> }
+
+@if (carregandoFila()) {
+  <div class="loading-state"><span class="spinner"></span> Carregando fila de relatórios...</div>
+} @else if (solicitacaoId()) {
+  @if (carregandoDossie()) {
+    <div class="loading-state"><span class="spinner"></span> Carregando dossiê...</div>
+  } @else if (dossie(); as item) {
+    <section class="content-panel surface">
+      <div class="section-heading">
+        <div>
+          <span class="eyebrow">SOLICITAÇÃO #{{ item.id }}</span>
+          <h2>{{ item.modalidade }}</h2>
+        </div>
+        <span class="status-badge status-large" [attr.data-status]="item.status">{{ item.status }}</span>
+      </div>
+      <div class="detail-facts">
+        <div><small>Aluno</small><strong>{{ item.aluno.usuario?.nome || 'Não informado' }}</strong></div>
+        <div><small>Matrícula</small><strong>{{ item.aluno.matricula }}</strong></div>
+        <div><small>Curso</small><strong>{{ item.curso?.nome || 'Não informado' }}</strong></div>
+        <div><small>Concedente</small><strong>{{ item.concedente?.razao_social || 'Não informada' }}</strong></div>
+        <div><small>Enviada em</small><strong>{{ formatarData(item.enviada_em) }}</strong></div>
+      </div>
+    </section>
+
+    <section class="content-panel surface">
+      <div class="section-heading">
+        <div><span class="eyebrow">DOSSIÊ DOCUMENTAL</span><h2>Relatórios finais</h2></div>
+        <span class="document-count">{{ item.documentos.length }} arquivo(s)</span>
+      </div>
+      @if (item.documentos.length) {
+        <div class="document-list">
+          @for (documento of item.documentos; track documento.id) {
+            <div class="document-item">
+              <span class="pdf-mark">PDF</span>
+              <span class="document-name">
+                <strong>Relatório final</strong>
+                <small>{{ documento.nome_arquivo }} · {{ formatarData(documento.data_envio) }}</small>
+              </span>
+              <button
+                class="button button-secondary"
+                type="button"
+                (click)="abrirPdf(documento)"
+                [disabled]="documentoCarregando() !== null || enviandoParecer()"
+              >
+                {{ documentoCarregando() === documento.id ? 'Abrindo...' : 'Visualizar PDF' }}
+              </button>
+            </div>
+          }
+        </div>
+      } @else {
+        <p class="subtle-text">Nenhum relatório final anexado.</p>
+      }
+    </section>
+
+    @if (item.pareceres.length) {
+      <section class="content-panel surface">
+        <div class="section-heading">
+          <div><span class="eyebrow">HISTÓRICO</span><h2>Pareceres anteriores</h2></div>
+        </div>
+        <div class="pae-opinion-list">
+          @for (parecer of item.pareceres; track parecer.id) {
+            <article class="pae-opinion">
+              <div class="pae-opinion-heading">
+                <strong>{{ parecer.resultado }}</strong>
+                <small>{{ parecer.avaliador?.nome || 'Avaliador' }} · {{ parecer.data | date:'dd/MM/yyyy HH:mm' }}</small>
+              </div>
+              <p>{{ parecer.justificativa }}</p>
+            </article>
+          }
+        </div>
+      </section>
+    }
+
+    @if (item.status === 'Em avaliação final') {
+      <section class="content-panel surface">
+        <div class="section-heading">
+          <div><span class="eyebrow">PARECER TÉCNICO</span><h2>Avaliar encerramento do estágio</h2></div>
+        </div>
+        <label class="form-field">
+          <span>Justificativa técnica *</span>
+          <textarea rows="4" maxlength="2000" [value]="justificativa()" (input)="atualizarJustificativa($event)"></textarea>
+        </label>
+        @if (justificativa().trim().length < 5) {
+          <p class="field-hint">Informe ao menos cinco caracteres para registrar o parecer.</p>
+        }
+        <div class="pae-decision-actions">
+          <button
+            class="button button-success"
+            type="button"
+            [disabled]="justificativa().trim().length < 5 || enviandoParecer()"
+            (click)="abrirConfirmacao('APROVAR')"
+          >
+            Homologar encerramento
+          </button>
+          <button
+            class="button button-danger"
+            type="button"
+            [disabled]="justificativa().trim().length < 5 || enviandoParecer()"
+            (click)="abrirConfirmacao('DEVOLVER')"
+          >
+            Devolver para adequação
+          </button>
+        </div>
+      </section>
+    } @else {
+      <div class="alert alert-success" role="status">
+        O parecer foi registrado; esta solicitação não está mais pendente de avaliação.
+      </div>
+    }
+  } @else {
+    <section class="content-panel surface empty-state">
+      <h2>Dossiê indisponível</h2>
+      <p>Esta solicitação pode ter sido avaliada ou não estar mais aguardando parecer.</p>
+      <a class="button button-primary" routerLink="/avaliacao-relatorios">Voltar à fila</a>
+    </section>
+  }
+} @else if (fila().length) {
+  <section class="pae-queue-list" aria-label="Fila de avaliação de relatórios finais">
+    @for (item of fila(); track item.id) {
+      <a class="content-panel surface pae-queue-card" [routerLink]="['/avaliacao-relatorios', item.id]">
+        <span class="request-id">#{{ item.id }}</span>
+        <span class="pae-queue-copy">
+          <strong>{{ item.aluno.usuario.nome }}</strong>
+          <small>{{ item.curso?.nome || 'Curso não informado' }} · {{ item.aluno.matricula }}</small>
+          <small>Enviado em {{ formatarData(item.relatorio_final_enviado_em) }}</small>
+        </span>
+        <span class="status-badge" [attr.data-status]="item.status">{{ item.status }}</span>
+        <span class="pae-queue-arrow" aria-hidden="true">›</span>
+      </a>
+    }
+  </section>
+} @else {
+  <section class="content-panel surface empty-state">
+    <span class="empty-mark">✓</span>
+    <h2>Nenhum relatório aguardando avaliação.</h2>
+    <p>Relatórios finais enviados pelos alunos aparecerão nesta fila.</p>
+  </section>
+}
+
+@if (decisaoPendente(); as decisao) {
+  <div class="pae-modal-backdrop">
+    <section class="pae-confirmation surface" role="alertdialog" aria-modal="true" aria-labelledby="relatorio-confirm-title">
+      <span class="empty-mark" aria-hidden="true">{{ decisao === 'APROVAR' ? '✓' : '!' }}</span>
+      <h2 id="relatorio-confirm-title">{{ decisao === 'APROVAR' ? 'Homologar encerramento?' : 'Devolver para adequação?' }}</h2>
+      <p>
+        {{ decisao === 'APROVAR'
+          ? 'O status do estágio será alterado para Concluído.'
+          : 'O aluno precisará corrigir e reenviar o relatório final.' }}
+      </p>
+      <div class="pae-confirmation-actions">
+        <button class="button button-secondary" type="button" [disabled]="enviandoParecer()" (click)="cancelarConfirmacao()">
+          Cancelar
+        </button>
+        <button
+          class="button"
+          [class.button-success]="decisao === 'APROVAR'"
+          [class.button-danger]="decisao === 'DEVOLVER'"
+          type="button"
+          [disabled]="enviandoParecer()"
+          (click)="confirmarParecer()"
+        >
+          {{ enviandoParecer() ? 'Salvando parecer...' : 'Confirmar decisão' }}
+        </button>
+      </div>
+    </section>
+  </div>
+}
+
+@if (pdfUrl(); as url) {
+  <div class="pdf-modal-backdrop" role="presentation" (click)="fecharPdf()">
+    <section class="pdf-modal surface" role="dialog" aria-modal="true" [attr.aria-label]="'Visualização de ' + nomePdf()" (click)="$event.stopPropagation()">
+      <header class="pdf-modal-header">
+        <div><span class="eyebrow">AVALIAÇÃO DO RELATÓRIO</span><h2>{{ nomePdf() }}</h2></div>
+        <button class="button button-secondary" type="button" (click)="fecharPdf()">Fechar</button>
+      </header>
+      <iframe [src]="url" [title]="'Visualização de ' + nomePdf()"></iframe>
+    </section>
+  </div>
+}

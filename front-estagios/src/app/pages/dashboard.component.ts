@@ -12,6 +12,7 @@ import type {
   Curso,
   Solicitacao,
   SolicitacaoFilaAnaliseAcademica,
+  SolicitacaoFilaAvaliacaoRelatorio,
   SolicitacaoFilaAssinatura,
   SolicitacaoFilaConferencia,
 } from '../core/api.types'
@@ -39,6 +40,7 @@ export class DashboardComponent implements OnInit {
   readonly solicitacoes = signal<Solicitacao[]>([])
   readonly filaConferencia = signal<SolicitacaoFilaConferencia[]>([])
   readonly filaAnaliseAcademica = signal<SolicitacaoFilaAnaliseAcademica[]>([])
+  readonly filaRelatorios = signal<SolicitacaoFilaAvaliacaoRelatorio[]>([])
   readonly filaAssinatura = signal<SolicitacaoFilaAssinatura[]>([])
 
   ngOnInit(): void {
@@ -107,15 +109,25 @@ export class DashboardComponent implements OnInit {
   }
 
   private carregarPainelAcademico(): void {
-    this.api.get<SolicitacaoFilaAnaliseAcademica[]>('/solicitacoes/fila-analise-academica').subscribe({
-      next: (fila) => {
-        this.filaAnaliseAcademica.set(fila)
+    forkJoin({
+      paes: this.api.get<SolicitacaoFilaAnaliseAcademica[]>('/solicitacoes/fila-analise-academica'),
+      relatorios: this.api.get<SolicitacaoFilaAvaliacaoRelatorio[]>('/solicitacoes/fila-avaliacao-final'),
+    }).subscribe({
+      next: ({ paes, relatorios }) => {
+        this.filaAnaliseAcademica.set(paes)
+        this.filaRelatorios.set(relatorios)
         this.indicadores.set([{
           rotulo: 'Aguardando avaliação',
-          valor: fila.length,
+          valor: paes.length,
           detalhe: 'PAEs na fila acadêmica',
           rota: '/avaliacao-pae',
           icone: 'PA',
+        }, {
+          rotulo: 'Relatórios finais',
+          valor: relatorios.length,
+          detalhe: 'Aguardando homologação ou correção',
+          rota: '/avaliacao-relatorios',
+          icone: 'RF',
         }])
         this.carregando.set(false)
       },

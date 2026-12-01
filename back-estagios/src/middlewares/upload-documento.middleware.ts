@@ -4,7 +4,7 @@ import { extname } from 'node:path'
 import { randomUUID } from 'node:crypto'
 import type { RequestHandler } from 'express'
 import multer from 'multer'
-import { enviarDocumentoSchema } from '../schemas/solicitacao.schema.js'
+import { enviarDocumentoSchema, enviarRelatorioSchema } from '../schemas/solicitacao.schema.js'
 import { diretorioUploadPrivado, removerArquivoUpload } from '../utils/upload-file.js'
 
 mkdirSync(diretorioUploadPrivado, { recursive: true })
@@ -44,8 +44,13 @@ const multerUpload = multer({
   },
 })
 
-export const receberDocumento: RequestHandler = (req, res, next) => {
-  multerUpload.single('arquivo')(req, res, async (error: unknown) => {
+function receberPdf(
+  schema: typeof enviarDocumentoSchema | typeof enviarRelatorioSchema,
+  mensagemTipoInvalido: string,
+  mensagemArquivoObrigatorio: string,
+): RequestHandler {
+  return (req, res, next) => {
+    multerUpload.single('arquivo')(req, res, async (error: unknown) => {
     if (error) {
       if (error instanceof multer.MulterError && error.code === 'LIMIT_FILE_SIZE') {
         res.status(413).json({ erro: 'O arquivo excede o limite de 5 MB.' })
@@ -61,11 +66,11 @@ export const receberDocumento: RequestHandler = (req, res, next) => {
       return
     }
 
-    const validacao = enviarDocumentoSchema.safeParse(req.body)
+    const validacao = schema.safeParse(req.body)
     if (!validacao.success || !req.file) {
       if (req.file) await removerArquivoUpload(req.file.path)
       res.status(400).json({
-        erro: !req.file ? 'O arquivo do documento é obrigatório.' : 'Tipo de documento inválido.',
+        erro: !req.file ? mensagemArquivoObrigatorio : mensagemTipoInvalido,
         ...(validacao.success ? {} : { detalhes: validacao.error.flatten() }),
       })
       return
@@ -86,5 +91,18 @@ export const receberDocumento: RequestHandler = (req, res, next) => {
 
     req.body = validacao.data
     next()
-  })
+    })
+  }
 }
+
+export const receberDocumento = receberPdf(
+  enviarDocumentoSchema,
+  'Tipo de documento inválido.',
+  'O arquivo do documento é obrigatório.',
+)
+
+export const receberRelatorio = receberPdf(
+  enviarRelatorioSchema,
+  'Tipo de relatório inválido.',
+  'O arquivo do relatório é obrigatório.',
+)

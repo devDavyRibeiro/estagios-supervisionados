@@ -259,6 +259,39 @@ export class SolicitacoesComponent implements OnInit {
     })
   }
 
+  enviarRelatorioFinal(input: HTMLInputElement): void {
+    const solicitacao = this.selecionada()
+    const arquivo = this.arquivoSelecionado()
+    if (!solicitacao || !arquivo || !this.podeEnviarRelatorio(solicitacao)) {
+      this.erro.set('Escolha o PDF do relatório final e confirme que o estágio está disponível para envio.')
+      return
+    }
+
+    const formData = new FormData()
+    formData.append('tipo', 'RELATORIO_FINAL')
+    formData.append('arquivo', arquivo)
+    this.erro.set('')
+    this.sucesso.set('')
+    this.enviando.set(true)
+    this.api.post<{ status: string }>(
+      `/solicitacoes/${solicitacao.id}/relatorios`,
+      formData,
+    ).subscribe({
+      next: () => {
+        input.value = ''
+        this.arquivoSelecionado.set(null)
+        this.enviando.set(false)
+        this.sucesso.set('Relatório final enviado para avaliação do professor.')
+        this.carregarDetalhe(solicitacao.id)
+        this.carregarLista()
+      },
+      error: (error: unknown) => {
+        this.erro.set(mensagemErro(error, 'Não foi possível enviar o relatório final.'))
+        this.enviando.set(false)
+      },
+    })
+  }
+
   enviar(): void {
     const solicitacao = this.selecionada()
     if (!solicitacao || !this.possuiDocumentosObrigatorios(solicitacao)) return
@@ -281,7 +314,32 @@ export class SolicitacoesComponent implements OnInit {
   }
 
   podeAnexar(solicitacao: SolicitacaoDetalhe): boolean {
-    return solicitacao.status === 'Rascunho' || solicitacao.status === 'Aguardando correção'
+    if (solicitacao.status === 'Rascunho') return true
+    return solicitacao.status === 'Aguardando correção' && !this.correcaoRelatorio(solicitacao)
+  }
+
+  podeEnviarRelatorio(solicitacao: SolicitacaoDetalhe): boolean {
+    return solicitacao.modalidade === 'Estágio Regular'
+      && (solicitacao.status === 'Em execução' || this.correcaoRelatorio(solicitacao))
+  }
+
+  exibirRelatorios(solicitacao: SolicitacaoDetalhe): boolean {
+    return solicitacao.modalidade === 'Estágio Regular'
+      && (solicitacao.status === 'Em execução'
+        || solicitacao.status === 'Em avaliação final'
+        || solicitacao.status === 'Concluído'
+        || this.correcaoRelatorio(solicitacao))
+  }
+
+  relatorios(solicitacao: SolicitacaoDetalhe): DocumentoSolicitacao[] {
+    return solicitacao.documentos.filter((documento) => documento.tipo === 'RELATORIO_FINAL')
+  }
+
+  correcaoRelatorio(solicitacao: SolicitacaoDetalhe): boolean {
+    if (solicitacao.status !== 'Aguardando correção') return false
+    return [...solicitacao.historico_status].reverse().find(
+      (registro) => registro.status_novo === 'Aguardando correção',
+    )?.status_anterior === 'Em avaliação final'
   }
 
   possuiDocumentosObrigatorios(solicitacao: SolicitacaoDetalhe): boolean {

@@ -818,7 +818,7 @@ a {
   color: #5b4aa0;
   background: #f0edff;
 }
-.status-badge[data-status='Em execução'] {
+.status-badge[data-status='Em execução'],.status-badge[data-status='Concluído'] {
   color: #0f553b;
   background: #11ec9c;
 }
@@ -1026,7 +1026,7 @@ a {
 .status-dot[data-status='Enviado'] {
   background: #8574c8;
 }
-.status-dot[data-status='Em execução'] {
+.status-dot[data-status='Em execução'], .status-dot[data-status='Concluído'] {
   background: #146b4b;
 }
 .status-dot[data-status='Indeferido'] {

@@ -160,6 +160,45 @@ export interface DossiePae extends Solicitacao {
   pareceres: ParecerPae[]
 }
 
+export interface SolicitacaoFilaAvaliacaoRelatorio {
+  id: number
+  modalidade: 'Estágio Regular'
+  status: 'Em avaliação final'
+  criada_em: string
+  enviada_em: string | null
+  relatorio_final_enviado_em: string | null
+  aluno: {
+    id: number
+    matricula: string
+    usuario: { id: number; nome: string }
+  }
+  curso: { id: number; nome: string } | null
+}
+
+export interface DocumentoDossieRelatorio extends DocumentoSolicitacao {
+  solicitacao_id: number
+  url_acesso: string
+}
+
+export interface ParecerRelatorio {
+  id: number
+  resultado: string
+  justificativa: string
+  data: string
+  avaliador?: { id: number; nome: string; perfil: string }
+}
+
+export interface DossieRelatorio extends Solicitacao {
+  aluno: Aluno & {
+    usuario?: { id: number; nome: string; email: string }
+  }
+  curso: Curso | null
+  concedente: Concedente | null
+  documentos: DocumentoDossieRelatorio[]
+  historico_status: HistoricoSolicitacao[]
+  pareceres: ParecerRelatorio[]
+}
+
 export interface HistoricoFormalizacao extends HistoricoSolicitacao {
   autor?: { id: number; nome: string; perfil: string }
 }
