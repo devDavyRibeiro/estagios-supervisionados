@@ -1,0 +1,176 @@
+<section class="page-heading">
+  <div>
+    <span class="eyebrow">SECRETARIA · CARD 05</span>
+    <h1>Triagem documental</h1>
+    <p>Confira visualmente os documentos e encaminhe cada solicitação para a próxima etapa.</p>
+  </div>
+  <button class="button button-secondary" type="button" (click)="carregarFila()" [disabled]="carregando()">
+    Atualizar fila
+  </button>
+</section>
+
+@if (erro()) {
+  <div class="alert alert-error" role="alert">{{ erro() }}</div>
+}
+@if (sucesso()) {
+  <div class="alert alert-success" role="status">{{ sucesso() }}</div>
+}
+
+<div class="triagem-layout">
+  <section class="content-panel surface triagem-fila" aria-label="Fila de conferência">
+    <div class="section-heading">
+      <div>
+        <span class="eyebrow">AGUARDANDO TRIAGEM</span>
+        <h2>Fila de conferência</h2>
+      </div>
+      <span class="queue-count">{{ fila().length }}</span>
+    </div>
+
+    @if (carregando()) {
+      <div class="loading-state"><span class="spinner"></span> Carregando fila...</div>
+    } @else if (fila().length) {
+      <div class="triagem-list">
+        @for (item of fila(); track item.id) {
+          <button
+            class="triagem-list-item"
+            [class.selected]="selecionada()?.id === item.id"
+            type="button"
+            (click)="selecionar(item)"
+          >
+            <span class="triagem-list-id">#{{ item.id }}</span>
+            <span class="triagem-list-copy">
+              <strong>{{ item.aluno.usuario.nome }}</strong>
+              <small>{{ item.modalidade }} · {{ item.aluno.curso?.nome || 'Curso não informado' }}</small>
+              <small>Enviada em {{ formatarData(item.enviada_em) }}</small>
+            </span>
+            <span class="triagem-list-arrow" aria-hidden="true">›</span>
+          </button>
+        }
+      </div>
+    } @else {
+      <div class="empty-state compact-empty">
+        <span class="empty-mark">✓</span>
+        <strong>Nenhuma solicitação aguardando conferência.</strong>
+        <p>Novos processos enviados pelos alunos aparecerão nesta fila.</p>
+      </div>
+    }
+  </section>
+
+  @if (selecionada(); as item) {
+    <section class="content-panel surface triagem-detalhe" aria-label="Detalhes da solicitação selecionada">
+      <div class="section-heading">
+        <div>
+          <span class="eyebrow">SOLICITAÇÃO #{{ item.id }}</span>
+          <h2>{{ item.modalidade }}</h2>
+        </div>
+        <span class="status-badge" [attr.data-status]="item.status">{{ item.status }}</span>
+      </div>
+
+      <div class="triagem-fatos">
+        <div><small>Aluno</small><strong>{{ item.aluno.usuario.nome }}</strong></div>
+        <div><small>Matrícula</small><strong>{{ item.aluno.matricula }}</strong></div>
+        <div><small>Curso</small><strong>{{ item.aluno.curso?.nome || 'Não informado' }}</strong></div>
+        <div><small>Enviada em</small><strong>{{ formatarData(item.enviada_em) }}</strong></div>
+      </div>
+
+      <div class="triagem-documentos">
+        <div class="section-heading">
+          <div>
+            <span class="eyebrow">ANEXOS</span>
+            <h3>Documentos para conferência</h3>
+          </div>
+        </div>
+        @if (carregandoDocumentos()) {
+          <div class="loading-state"><span class="spinner"></span> Carregando documentos...</div>
+        } @else if (documentos().length) {
+          <div class="triagem-document-list">
+            @for (documento of documentos(); track documento.id) {
+              <div class="triagem-document">
+                <span class="document-icon">PDF</span>
+                <span class="triagem-document-copy">
+                  <strong>{{ documento.tipo }}</strong>
+                  <small>{{ documento.nome_arquivo }} · {{ documento.data_envio | date:'dd/MM/yyyy HH:mm' }}</small>
+                </span>
+                <button
+                  class="button button-secondary"
+                  type="button"
+                  (click)="abrirPdf(documento)"
+                  [disabled]="documentoCarregando() !== null"
+                >
+                  {{ documentoCarregando() === documento.id ? 'Abrindo...' : 'Visualizar' }}
+                </button>
+              </div>
+            }
+          </div>
+        } @else {
+          <div class="inline-empty">Esta solicitação ainda não possui documentos anexados.</div>
+        }
+      </div>
+
+      <form class="triagem-acoes" [formGroup]="formulario" (ngSubmit)="devolver()">
+        <label class="field-label" for="motivo-triagem">
+          Justificativa para devolução ou indeferimento
+          <textarea
+            id="motivo-triagem"
+            formControlName="motivo"
+            rows="3"
+            maxlength="2000"
+            placeholder="Informe o motivo com pelo menos 5 caracteres."
+          ></textarea>
+        </label>
+        @if (motivoInvalido()) {
+          <small class="field-error">Informe um motivo com pelo menos 5 caracteres.</small>
+        }
+        <div class="triagem-action-buttons">
+          <button
+            class="button button-success"
+            type="button"
+            (click)="encaminhar()"
+            [disabled]="executandoAcao() || carregandoDocumentos()"
+          >
+            Encaminhar para análise
+          </button>
+          <button
+            class="button button-secondary"
+            type="submit"
+            [disabled]="executandoAcao() || carregandoDocumentos()"
+          >
+            Devolver para correção
+          </button>
+          <button
+            class="button button-danger"
+            type="button"
+            (click)="indeferir()"
+            [disabled]="executandoAcao() || carregandoDocumentos()"
+          >
+            Indeferir
+          </button>
+        </div>
+      </form>
+    </section>
+  } @else {
+    <section class="content-panel surface empty-state triagem-selecione">
+      <span class="empty-mark">↖</span>
+      <h2>Selecione uma solicitação</h2>
+      <p>Escolha um processo na fila para conferir os dados e visualizar os documentos anexados.</p>
+    </section>
+  }
+</div>
+
+@if (pdfUrl(); as url) {
+  <div class="pdf-modal-backdrop" role="presentation" (click)="fecharPdf()">
+    <section
+      class="pdf-modal surface"
+      role="dialog"
+      aria-modal="true"
+      [attr.aria-label]="'Visualização de ' + nomePdf()"
+      (click)="$event.stopPropagation()"
+    >
+      <header class="pdf-modal-header">
+        <div><span class="eyebrow">CONFERÊNCIA VISUAL</span><h2>{{ nomePdf() }}</h2></div>
+        <button class="button button-secondary" type="button" (click)="fecharPdf()">Fechar</button>
+      </header>
+      <iframe [src]="url" [title]="'Visualização de ' + nomePdf()"></iframe>
+    </section>
+  </div>
+}

@@ -1,0 +1,112 @@
+<section class="page-heading">
+  <div>
+    <span class="eyebrow">PERFIL DO ALUNO</span>
+    <h1>Minhas concedentes</h1>
+    <p>Consulte e edite os dados das concedentes que você cadastrou ao abrir solicitações.</p>
+  </div>
+  <a class="button button-secondary" routerLink="/solicitacoes">Voltar às solicitações</a>
+</section>
+
+@if (erro()) {
+  <div class="alert alert-error" role="alert">{{ erro() }}</div>
+}
+@if (sucesso()) {
+  <div class="alert alert-success" role="status">{{ sucesso() }}</div>
+}
+
+<div class="alert alert-info">
+  A criação continua vinculada ao fluxo de abertura de solicitação. Nesta página você pode somente alterar suas próprias concedentes.
+</div>
+
+<div class="requests-layout">
+  <section class="content-panel surface request-list-panel">
+    <div class="section-heading">
+      <div>
+        <span class="eyebrow">CADASTROS VINCULADOS</span>
+        <h2>Concedentes criadas por você</h2>
+      </div>
+      <span class="count-pill">{{ concedentes().length }}</span>
+    </div>
+    @if (carregando()) {
+      <div class="loading-state"><span class="spinner"></span> Carregando...</div>
+    } @else if (concedentes().length) {
+      <div class="solicitation-list">
+        @for (concedente of concedentes(); track concedente.id) {
+          <button
+            type="button"
+            class="solicitation-list-item"
+            [class.selected]="selecionada()?.id === concedente.id"
+            (click)="editar(concedente)">
+            <span class="list-item-top"><strong>{{ concedente.razao_social }}</strong></span>
+            <span class="list-item-description">{{ concedente.identificador }}</span>
+            <span class="list-item-bottom">
+              <span>{{ concedente.contato }}</span>
+              <span class="status-badge">{{ concedente.situacao_convenio_declarada }}</span>
+            </span>
+          </button>
+        }
+      </div>
+    } @else {
+      <div class="empty-state compact-empty">
+        <span class="empty-mark">+</span>
+        <strong>Você ainda não cadastrou concedentes</strong>
+        <p>Cadastre uma concedente ao abrir uma solicitação de estágio.</p>
+        <a class="button button-primary" routerLink="/solicitacoes">Abrir solicitação</a>
+      </div>
+    }
+  </section>
+
+  <section class="content-panel surface request-detail-panel">
+    @if (selecionada(); as concedente) {
+      <div class="section-heading detail-heading">
+        <div>
+          <span class="eyebrow">EDIÇÃO DE CONCEDENTE</span>
+          <h2>{{ concedente.razao_social }}</h2>
+        </div>
+        <span class="status-badge">Somente edição</span>
+      </div>
+
+      <form class="data-form" [formGroup]="formulario" (ngSubmit)="salvar()">
+        <label class="form-field">
+          <span>Razão social *</span>
+          <input type="text" formControlName="razao_social" maxlength="150">
+          @if (formulario.controls.razao_social.touched && formulario.controls.razao_social.invalid) {
+            <small class="field-error">Informe a razão social.</small>
+          }
+        </label>
+        <label class="form-field">
+          <span>CNPJ / identificador *</span>
+          <input type="text" formControlName="identificador" maxlength="50">
+          @if (formulario.controls.identificador.touched && formulario.controls.identificador.invalid) {
+            <small class="field-error">Informe o identificador.</small>
+          }
+        </label>
+        <label class="form-field">
+          <span>Contato *</span>
+          <input type="text" formControlName="contato" maxlength="100">
+          @if (formulario.controls.contato.touched && formulario.controls.contato.invalid) {
+            <small class="field-error">Informe um contato.</small>
+          }
+        </label>
+        <label class="form-field">
+          <span>Situação declarada do convênio *</span>
+          <input type="text" formControlName="situacao_convenio_declarada" maxlength="50">
+          @if (formulario.controls.situacao_convenio_declarada.touched && formulario.controls.situacao_convenio_declarada.invalid) {
+            <small class="field-error">Informe a situação declarada do convênio.</small>
+          }
+        </label>
+        <div class="form-actions">
+          <button class="button button-primary" type="submit" [disabled]="salvando()">
+            {{ salvando() ? 'Salvando...' : 'Salvar alterações' }}
+          </button>
+        </div>
+      </form>
+    } @else {
+      <div class="empty-state detail-empty">
+        <span class="empty-mark">↖</span>
+        <h2>Selecione uma concedente</h2>
+        <p>Escolha uma concedente da lista para consultar e editar seus dados.</p>
+      </div>
+    }
+  </section>
+</div>

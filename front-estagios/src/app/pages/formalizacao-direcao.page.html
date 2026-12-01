@@ -1,0 +1,201 @@
+<section class="page-heading">
+  <div>
+    <span class="eyebrow">DIREÇÃO · FORMALIZAÇÃO FINAL</span>
+    <h1>{{ solicitacaoId() ? 'Dossiê para formalização' : 'Fila de assinatura' }}</h1>
+    <p>Revise as aprovações anteriores e os documentos antes da liberação simulada do estágio.</p>
+  </div>
+  @if (solicitacaoId()) {
+    <a class="button button-secondary" routerLink="/formalizacao-direcao">Voltar à fila</a>
+  } @else {
+    <button class="button button-secondary" type="button" (click)="carregarFila()" [disabled]="carregando()">
+      Atualizar fila
+    </button>
+  }
+</section>
+
+<aside class="formalization-legal-notice" role="note" aria-label="Aviso sobre a assinatura simulada">
+  <strong>Aviso importante</strong>
+  <p>{{ avisoLegal }}</p>
+</aside>
+
+@if (erro()) {
+  <div class="alert alert-error" role="alert">{{ erro() }}</div>
+}
+@if (sucesso()) {
+  <div class="alert alert-success" role="status">{{ sucesso() }}</div>
+}
+
+@if (carregando()) {
+  <div class="loading-state"><span class="spinner"></span> Carregando processo...</div>
+} @else if (solicitacaoId()) {
+  @if (dossie(); as item) {
+    <section class="content-panel surface pae-dossier-summary">
+      <div class="section-heading">
+        <div>
+          <span class="eyebrow">SOLICITAÇÃO #{{ item.id }}</span>
+          <h2>{{ item.modalidade }}</h2>
+        </div>
+        <span class="status-badge status-large" [attr.data-status]="item.status">{{ item.status }}</span>
+      </div>
+      <div class="detail-facts pae-dossier-facts">
+        <div><small>Aluno</small><strong>{{ item.aluno.usuario?.nome || 'Não informado' }}</strong></div>
+        <div><small>Matrícula</small><strong>{{ item.aluno.matricula }}</strong></div>
+        <div><small>Curso</small><strong>{{ item.curso?.nome || 'Não informado' }}</strong></div>
+        <div><small>Concedente</small><strong>{{ item.concedente?.razao_social || 'Não informada' }}</strong></div>
+        <div><small>Responsável pelo seguro</small><strong>{{ item.responsavel_seguro || 'Não informado' }}</strong></div>
+        <div><small>Enviada em</small><strong>{{ formatarData(item.enviada_em) }}</strong></div>
+        @if (item.descricao_atividade) {
+          <div class="pae-activity-description"><small>Descrição das atividades</small><strong>{{ item.descricao_atividade }}</strong></div>
+        }
+      </div>
+    </section>
+
+    <section class="content-panel surface pae-dossier-documents">
+      <div class="section-heading">
+        <div><span class="eyebrow">TCE E PAE</span><h2>Documentos anexados</h2></div>
+        <span class="document-count">{{ item.documentos.length }} arquivo(s)</span>
+      </div>
+      @if (item.documentos.length) {
+        <div class="pae-document-list">
+          @for (documento of item.documentos; track documento.id) {
+            <div class="pae-document-row">
+              <span class="pdf-mark" aria-hidden="true">PDF</span>
+              <span class="pae-document-copy">
+                <strong>{{ documento.tipo }}</strong>
+                <small>{{ documento.nome_arquivo }} · {{ formatarData(documento.data_envio) }}</small>
+              </span>
+              @if (documento.url_acesso) {
+                <button
+                  class="button button-secondary"
+                  type="button"
+                  (click)="abrirPdf(documento)"
+                  [disabled]="documentoCarregando() !== null || enviando()"
+                >
+                  {{ documentoCarregando() === documento.id ? 'Abrindo...' : 'Visualizar PDF' }}
+                </button>
+              }
+            </div>
+          }
+        </div>
+      } @else {
+        <div class="empty-state compact-empty"><strong>Nenhum documento anexado.</strong></div>
+      }
+    </section>
+
+    <section class="content-panel surface pae-previous-opinions">
+      <div class="section-heading">
+        <div><span class="eyebrow">ETAPAS ANTERIORES</span><h2>Conferências e pareceres favoráveis</h2></div>
+      </div>
+      <div class="formalization-approval-list">
+        @for (aprovacao of aprovacoesSecretaria(); track aprovacao.id) {
+          <article class="formalization-approval">
+            <strong>Secretaria — documentação conferida</strong>
+            <p>{{ aprovacao.autor?.nome || 'Secretaria' }} · {{ formatarData(aprovacao.data_hora) }}</p>
+            <small>{{ aprovacao.motivo }}</small>
+          </article>
+        }
+        @for (parecer of pareceresFavoraveis(); track parecer.id) {
+          <article class="formalization-approval">
+            <strong>Professor Responsável — {{ parecer.resultado }}</strong>
+            <p>{{ parecer.avaliador?.nome || 'Avaliador acadêmico' }} · {{ formatarData(parecer.data) }}</p>
+            <small>{{ parecer.justificativa }}</small>
+          </article>
+        }
+        @if (!aprovacoesSecretaria().length || !pareceresFavoraveis().length) {
+          <div class="alert alert-error" role="alert">
+            Há aprovações anteriores ausentes. A API recusará a formalização até que o fluxo esteja completo.
+          </div>
+        }
+      </div>
+    </section>
+
+    @if (item.status === 'Aguardando assinatura') {
+      <section class="content-panel surface pae-evaluation-panel">
+        <div class="section-heading">
+          <div><span class="eyebrow">AÇÃO DA DIREÇÃO</span><h2>Formalização demonstrativa</h2></div>
+        </div>
+        <label class="form-field formalization-observations" for="formalizacao-observacoes">
+          <span>Observações</span>
+          <textarea
+            id="formalizacao-observacoes"
+            rows="3"
+            maxlength="2000"
+            [value]="observacoes()"
+            [disabled]="enviando()"
+            (input)="atualizarObservacoes($event)"
+          ></textarea>
+        </label>
+        <div class="pae-decision-actions">
+          <button
+            class="button button-primary"
+            type="button"
+            [disabled]="!podeFormalizar()"
+            (click)="abrirConfirmacao()"
+          >
+            Assinar e Liberar Estágio (Simulação)
+          </button>
+        </div>
+      </section>
+    }
+  } @else {
+    <div class="empty-state content-panel surface pae-dossier-not-found">
+      <h2>Dossiê indisponível</h2>
+      <p>Esta solicitação pode ter sido formalizada ou não estar mais aguardando assinatura.</p>
+      <a class="button button-primary" routerLink="/formalizacao-direcao">Voltar à fila</a>
+    </div>
+  }
+} @else if (fila().length) {
+  <section class="pae-queue-list" aria-label="Fila de formalização da Direção">
+    @for (item of fila(); track item.id) {
+      <a class="content-panel surface pae-queue-card" [routerLink]="['/formalizacao-direcao', item.id]">
+        <span class="request-id">#{{ item.id }}</span>
+        <span class="pae-queue-copy">
+          <strong>{{ item.aluno.usuario.nome }}</strong>
+          <small>{{ item.modalidade }} · {{ item.curso?.nome || 'Curso não informado' }}</small>
+          <small>{{ item.concedente?.razao_social || 'Concedente não informada' }} · Enviada em {{ formatarData(item.enviada_em) }}</small>
+        </span>
+        <span class="status-badge" [attr.data-status]="item.status">{{ item.status }}</span>
+        <span class="pae-queue-arrow" aria-hidden="true">›</span>
+      </a>
+    }
+  </section>
+} @else {
+  <section class="content-panel surface empty-state">
+    <span class="empty-mark">✓</span>
+    <h2>Nenhuma solicitação aguardando assinatura.</h2>
+    <p>Processos aprovados nas etapas anteriores aparecerão nesta fila.</p>
+  </section>
+}
+
+@if (mostrarConfirmacao()) {
+  <div class="pae-modal-backdrop">
+    <section class="pae-confirmation surface" role="alertdialog" aria-modal="true" aria-labelledby="formalizacao-confirm-title">
+      <span class="empty-mark" aria-hidden="true">✓</span>
+      <h2 id="formalizacao-confirm-title">Confirmar assinatura simulada?</h2>
+      <p>
+        A solicitação será registrada como Formalizado e, em seguida, Em execução.
+        Esta ação é acadêmica e demonstrativa, sem valor jurídico ou integração com o SEI.
+      </p>
+      <div class="pae-confirmation-actions">
+        <button class="button button-secondary" type="button" [disabled]="enviando()" (click)="cancelarConfirmacao()">
+          Revisar dossiê
+        </button>
+        <button class="button button-primary" type="button" [disabled]="enviando()" (click)="confirmarFormalizacao()">
+          {{ enviando() ? 'Registrando...' : 'Confirmar assinatura simulada' }}
+        </button>
+      </div>
+    </section>
+  </div>
+}
+
+@if (pdfUrl(); as url) {
+  <div class="pdf-modal-backdrop" role="presentation" (click)="fecharPdf()">
+    <section class="pdf-modal surface" role="dialog" aria-modal="true" [attr.aria-label]="'Visualização de ' + nomePdf()" (click)="$event.stopPropagation()">
+      <header class="pdf-modal-header">
+        <div><span class="eyebrow">DOCUMENTO PARA FORMALIZAÇÃO</span><h2>{{ nomePdf() }}</h2></div>
+        <button class="button button-secondary" type="button" (click)="fecharPdf()">Fechar</button>
+      </header>
+      <iframe [src]="url" [title]="'Visualização de ' + nomePdf()"></iframe>
+    </section>
+  </div>
+}

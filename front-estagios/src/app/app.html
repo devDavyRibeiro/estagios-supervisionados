@@ -1,0 +1,110 @@
+<div class="workspace-shell" [class.authenticated-shell]="auth.autenticado()" [class.mobile-menu-open]="menuOpen()">
+  @if (auth.autenticado()) {
+    <aside class="sidebar" aria-label="Navegação principal">
+      <a class="brand-lockup" routerLink="/dashboard" (click)="fecharMenu()">
+        <span class="brand-mark">ES</span>
+        <span class="brand-copy"><strong>Estágio<span>+</span></strong><small>GESTÃO ACADÊMICA</small></span>
+      </a>
+
+      <nav class="primary-nav">
+        <span class="nav-caption">MENU PRINCIPAL</span>
+        <a routerLink="/dashboard" routerLinkActive="active" [routerLinkActiveOptions]="{ exact: true }" (click)="fecharMenu()">
+          <span class="nav-icon">⌂</span><span>Painel</span>
+        </a>
+
+        @if (auth.isSecretaria()) {
+          <span class="nav-caption nav-caption-spaced">SECRETARIA</span>
+          <a routerLink="/triagem" routerLinkActive="active" (click)="fecharMenu()">
+            <span class="nav-icon">✓</span><span>Fila de conferência</span><span class="nav-chevron">›</span>
+          </a>
+        }
+
+        @if (auth.isAvaliadorAcademico()) {
+          <span class="nav-caption nav-caption-spaced">AVALIAÇÃO ACADÊMICA</span>
+          <a routerLink="/avaliacao-pae" routerLinkActive="active" (click)="fecharMenu()">
+            <span class="nav-icon">✓</span><span>Fila de análise do PAE</span><span class="nav-chevron">›</span>
+          </a>
+          <a routerLink="/avaliacao-equivalencia" routerLinkActive="active" (click)="fecharMenu()">
+            <span class="nav-icon">◎</span><span>Equivalência e equiparação</span><span class="nav-chevron">›</span>
+          </a>
+        }
+
+        @if (auth.isDirecao()) {
+          <span class="nav-caption nav-caption-spaced">DIREÇÃO</span>
+          <a routerLink="/formalizacao-direcao" routerLinkActive="active" (click)="fecharMenu()">
+            <span class="nav-icon">✓</span><span>Fila de formalização</span><span class="nav-chevron">›</span>
+          </a>
+        }
+
+        @if (auth.isGestor()) {
+          <span class="nav-caption nav-caption-spaced">GESTÃO</span>
+          <a routerLink="/cadastros/usuarios" routerLinkActive="active" (click)="fecharMenu()">
+            <span class="nav-icon">◎</span><span>Usuários</span><span class="nav-chevron">›</span>
+          </a>
+          <a routerLink="/cadastros/alunos" routerLinkActive="active" (click)="fecharMenu()">
+            <span class="nav-icon">♙</span><span>Alunos</span><span class="nav-chevron">›</span>
+          </a>
+          <a routerLink="/cadastros/cursos" routerLinkActive="active" (click)="fecharMenu()">
+            <span class="nav-icon">▤</span><span>Cursos</span><span class="nav-chevron">›</span>
+          </a>
+          <a routerLink="/cadastros/concedentes" routerLinkActive="active" (click)="fecharMenu()">
+            <span class="nav-icon">▦</span><span>Concedentes</span><span class="nav-chevron">›</span>
+          </a>
+        }
+
+        @if (auth.isAluno()) {
+          <span class="nav-caption nav-caption-spaced">ÁREA DO ALUNO</span>
+          <a routerLink="/perfil" routerLinkActive="active" (click)="fecharMenu()">
+            <span class="nav-icon">♙</span><span>Meu perfil</span><span class="nav-chevron">›</span>
+          </a>
+          <a routerLink="/solicitacoes" routerLinkActive="active" (click)="fecharMenu()">
+            <span class="nav-icon">▣</span><span>Solicitações de estágio</span><span class="nav-chevron">›</span>
+          </a>
+        }
+      </nav>
+
+      <div class="sidebar-bottom">
+        <a class="sidebar-help" href="http://localhost:3000/api-docs" target="_blank" rel="noopener">
+          <span class="help-icon">?</span><span><strong>Precisa de ajuda?</strong><small>Consulte a documentação</small></span>
+        </a>
+        <div class="sidebar-version">SISTEMA DE ESTÁGIOS <span>v1.0</span></div>
+      </div>
+    </aside>
+  }
+
+  @if (menuOpen()) {
+    <button class="sidebar-backdrop" type="button" aria-label="Fechar menu" (click)="fecharMenu()"></button>
+  }
+
+  <div class="main-panel">
+    <header class="topbar">
+      @if (auth.autenticado()) {
+        <button class="menu-toggle" type="button" aria-label="Abrir menu" (click)="alternarMenu()">☰</button>
+      }
+      <div class="topbar-context">
+        <span class="topbar-breadcrumb">Sistema de Gestão</span>
+        <span class="topbar-divider">/</span>
+        <span class="topbar-current">{{ auth.autenticado() ? 'Área de trabalho' : 'Acesso ao sistema' }}</span>
+      </div>
+      <div class="topbar-actions">
+        @if (auth.usuario(); as usuario) {
+          <div class="user-summary">
+            <span class="user-avatar">{{ iniciais(usuario.nome) }}</span>
+            <span class="user-summary-copy"><strong>{{ usuario.nome }}</strong><small>{{ auth.nomePerfil() }}</small></span>
+          </div>
+          <button class="logout-button" type="button" (click)="sair()">Sair <span aria-hidden="true">↗</span></button>
+        } @else {
+          <span class="secure-label"><span></span> Ambiente seguro</span>
+        }
+      </div>
+    </header>
+
+    <main class="content-area">
+      <router-outlet />
+    </main>
+    <footer class="app-footer">
+      <span>© 2026 Sistema de Gestão de Estágios Supervisionados</span>
+      <span>Desenvolvido para acompanhamento acadêmico</span>
+    </footer>
+  </div>
+</div>

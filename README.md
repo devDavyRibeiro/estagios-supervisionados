@@ -41,24 +41,48 @@ Construir um protótipo funcional para gerenciamento de estágios com controle d
    ```
 3. **Executar as Migrações e Povoar Banco (Seed):**
    ```bash
-   npm run db:migrate
-   npm run db:seed
+   cd back-estagios
+   npm install
+   npm run migrate
+   npm run seed
    ```
 4. **Iniciar a Aplicação:**
    ```bash
+   cd back-estagios
    # Executar Backend e Frontend
    npm run dev
    ```
 
 ### 2.3 Credenciais Fictícias para Teste
-| Perfil | E-mail de Teste | Senha | Acesso |
-| :--- | :--- | :--- | :--- |
-| **Aluno** | `aluno@fatec.sp.gov.br` | `Senha123!` | Visualização própria, submissão e relatórios |
-| **Secretaria** | `secretaria@fatec.sp.gov.br` | `Senha123!` | Triagem documental, protocolo e devoluções |
-| **Professor** | `professor@fatec.sp.gov.br` | `Senha123!` | Análise de PAE, relatórios e parecer técnico |
-| **Coordenação** | `coordenacao@fatec.sp.gov.br` | `Senha123!` | Equivalência, equiparação e PPC |
-| **Direção** | `direcao@fatec.sp.gov.br` | `Senha123!` | Formalização final e assinatura simulada |
-| **Administrador** | `admin@fatec.sp.gov.br` | `Senha123!` | Gestão de cadastros e perfis |
+O seed de demonstração cria as contas abaixo e demais perfis auxiliares. A senha padrão é `123456` (armazenada com hash bcrypt).
+
+| Perfil | E-mail de Teste | Acesso |
+| :--- | :--- | :--- |
+| **Administrador** | `adm@estagios.test` | Administração técnica |
+| **Secretaria** | `maria.secretaria@estagios.test` | Triagem e conferência documental |
+| **Professor** | `alan.turing@estagios.test` | Análise de PAE e relatório final |
+| **Coordenação** | `ada.lovelace@estagios.test` | Análise de equivalência |
+| **Direção** | `roberto.diretor@estagios.test` | Formalização simulada |
+| **Aluno** | `aluno.cd.regular@estagios.test` | Solicitação regular concluída |
+| **Aluno** | `aluno.irregular@estagios.test` | Teste do bloqueio RN-01 |
+
+O seeder inclui cenários de estágio concluído, correção documental, devolução de PAE e deferimento parcial. A API não persiste tentativas bloqueadas por matrícula irregular ou por ausência de previsão de equiparação no PPC; por isso, o aluno irregular é cadastrado sem solicitação, enquanto o estado terminal do cenário do PPC é apenas demonstrativo.
+
+### 2.4 API de cadastros (Card 02)
+
+No backend (`back-estagios`), execute `npm run migrate` para criar as tabelas de cursos, alunos e concedentes. Inicie o servidor e consulte `/api-docs` para os schemas completos e exemplos. Todas as rotas abaixo exigem JWT Bearer de perfil `ADM`/`SEC` (também aceitos os nomes legados `admin`/`secretaria`); perfis de aluno recebem HTTP 403.
+
+| Recurso | Rotas |
+| :--- | :--- |
+| Cursos | `GET/POST /api/cursos`, `GET/PUT/DELETE /api/cursos/:id` |
+| Alunos | `GET/POST /api/alunos`, `GET/PUT/DELETE /api/alunos/:id` |
+| Concedentes | `GET/POST /api/concedentes`, `GET/PUT/DELETE /api/concedentes/:id` |
+
+O cadastro de aluno exige `usuario_id`, `matricula`, `curso_id` e `situacao_matricula` (`Regular` ou `Irregular`). Ao cadastrar uma conta com perfil `ALU`/`ALUNO`, envie também `matricula`, `curso_id` e `situacao_matricula` no corpo de `POST /api/usuarios`; a conta e o registro de aluno são gravados atomicamente. A consulta de alunos aceita os filtros `curso_id` e `situacao_matricula`. Exclusões são físicas e respeitam as FKs; por isso, um curso vinculado a alunos não pode ser removido.
+
+### 2.5 Solicitação de estágio regular (Card 03)
+
+As rotas abaixo exigem JWT Bearer de perfil `ALU`/`ALUNO`. Crie a solicitação sem arquivos (`POST /api/solicitacoes`) informando `concedente_id` e `responsavel_seguro` (`Concedente` ou `Instituição`); o curso é obtido do cadastro do aluno e matrícula irregular é bloqueada. Anexe TCE e PAE separadamente em `POST /api/solicitacoes/:id/documentos` usando multipart/form-data (`tipo` e `arquivo`): somente PDFs de até 5 MB são aceitos e armazenados no diretório privado configurado por `UPLOAD_DIR` (padrão `private-uploads`). Depois, `POST /api/solicitacoes/:id/enviar` exige ambos os documentos e registra as transições auditáveis para `Em conferência`. `GET /api/solicitacoes/minhas` lista as solicitações do aluno e `GET /api/solicitacoes/:id` retorna detalhes apenas ao titular. Execute `npm run migrate` no backend para criar as tabelas deste fluxo.
 
 ---
 
@@ -78,194 +102,234 @@ Os cards abaixo estão organizados por **prioridade decrescente** e utilizam a e
 * **Objetivo (O):** Impedir acessos não autorizados e assegurar a validação de permissões no backend.
 
 **Checklist / Critérios de Aceite:**
-- [ ] **CA-01.1:** O sistema deve autenticar usuários utilizando hashes de senha seguros e controlar sessões via tokens JWT (RNF-01).
-- [ ] **CA-01.2:** As rotas do backend devem validar o perfil do token antes de responder a qualquer requisição (RN-14).
-- [ ] **CA-01.3:** Se um perfil `Aluno` tentar acessar dados ou URLs de outro aluno, o sistema deve negar o acesso (CA-09).
-- [ ] **CA-01.4:** Utilizar estritamente dados fictícios para fins de demonstração (RNF-02, RN-16).
+Com base na nota **"Escopo e validação"** e nas diretrizes da documentação oficial do projeto, o **Product Backlog** foi reescrito para explicitar a separação entre as **automações técnicas de responsabilidade do sistema** (validação de formato, tamanho, titularidade do arquivo, bloqueio por falta de anexo e registro imutável de auditoria) e a **validação humana formal e pedagógica** realizada pela Secretaria, Professores, Coordenação e Direção (conferência visual de vias/assinaturas e pareceres motivados nas tabelas `Parecer` e `HistoricoStatus`).
 
 ---
 
-#### **Card 02 — US-02: Cadastros Base (Alunos, Cursos e Concedentes)**
-* **Prioridade:** Alta
-* **Perfil / Ator:** Administrador Técnico (`ADM`) / Secretaria (`SEC`)
-* **Ação (A):** Cadastrar e manter alunos, cursos (com regras de equiparação) e empresas concedentes.
-* **Razão (R):** Para fornecer a base de dados necessária para a validação automática das regras de elegibilidade.
-* **Objetivo (O):** Garantir a consistência da situação da matrícula e as parametrizações do PPC.
-
-**Checklist / Critérios de Aceite:**
-- [ ] **CA-02.1:** Permitir registrar o estado da matrícula do aluno (*Regular* ou *Irregular*) (RN-01).
-- [ ] **CA-02.2:** O cadastro de cursos deve permitir indicar se a modalidade de *Equiparação Acadêmica* é prevista no PPC (RN-12).
-- [ ] **CA-02.3:** Cadastrar empresas concedentes armazenando Razão Social, CNPJ/Identificador e situação declarada de convênio.
-- [ ] **CA-02.4:** Garantir integridade referencial com chaves estrangeiras no banco de dados relacional (RNF-05).
+### **Personas do Projeto Mapeadas**
+* **`[ALU]` Aluno:** Solicitante do estágio/equivalência, responsável pelo preenchimento dos dados, anexação de documentos e envio de relatórios.
+* **`[SEC]` Secretaria / Setor de Estágios:** Validador administrativo responsável pela conferência visual de documentos e gestão do fluxo.
+* **`[PROF]` Professor Responsável:** Avaliador técnico-pedagógico do PAE e dos relatórios de acompanhamento.
+* **`[COORD]` Coordenação de Curso:** Avaliador da pertinência ao PPC e das solicitações de equivalência/equiparação.
+* **`[DIR]` Direção:** Instância final responsável pela assinatura/ciência simulada do dossiê.
+* **`[ADM]` Administrador Técnico:** Gerenciador de contas, perfis e parâmetros operacionais.
 
 ---
 
-#### **Card 03 — US-03: Abertura de Solicitação de Estágio Regular (Upload TCE e PAE)**
-* **Prioridade:** Alta
-* **Perfil / Ator:** Aluno (`ALU`)
-* **Ação (A):** Criar solicitação de "Estágio Regular", preencher o PAE, declarar o seguro e enviar arquivos (TCE e PAE).
-* **Razão (R):** Para dar início formal ao processo de liberação documental do estágio supervisionado.
-* **Objetivo (O):** Validar a elegibilidade do aluno e a integridade da documentação antes de avançar o workflow.
+## **PRODUCT BACKLOG REESCRITO E PRIORIZADO**
 
-**Checklist / Critérios de Aceite:**
-- [ ] **CA-03.1:** Se a matrícula do aluno estiver *Irregular*, bloquear o envio e exibir mensagem explicativa (RN-01, CA-01).
-- [ ] **CA-03.2:** Bloquear o envio caso o TCE ou o PAE não estejam anexados (RN-02, RN-03, CA-02).
-- [ ] **CA-03.3:** O formulário deve registrar a situação e o responsável pelo seguro de acidentes, sendo proibido permitir que o aluno declare contratação própria (RN-08).
-- [ ] **CA-03.4:** Validar extensões, tamanho máximo dos arquivos e não expor o nome original do upload no caminho público (RN-15, RNF-01).
+---
+
+### 🟢 **ALTA PRIORIDADE — MVP ESSENCIAL**
+
+#### **Card 01 — US-01: Autenticação e Controle de Acesso por Perfil**
+* **Prioridade:** Alta (Essencial)
+* **Perfil / Ator:** Todos os Perfis `[ALU, SEC, PROF, COORD, DIR, ADM]`
+* **Ação (A):** Realizar login com credenciais seguras e acessar uma interface com permissões restritas ao perfil atribuído.
+* **Razão (R):** Para garantir a segurança dos dados e proibir que um usuário execute ações fora da sua competência funcional.
+* **Objetivo (O):** Impedir acessos não autorizados e garantir a checagem rigorosa de perfil e titularidade no backend.
+* **Responsabilidade do Sistema:** Autenticar com hash seguro, validar o perfil do token nas rotas e bloquear o acesso de alunos a processos de terceiros.
+* **Critérios de Aceite:**
+  1. O sistema deve autenticar usuários utilizando hashes de senha seguros e controlar sessões protegidas (RNF-01).
+  2. As rotas do backend devem validar se o usuário logado possui a permissão do seu perfil antes de executar qualquer ação (RN-14).
+  3. Caso o perfil `Aluno` tente acessar dados ou URLs de outro aluno, o sistema deve barrar a requisição com HTTP 403 (CA-09).
+
+---
+
+#### **Card 02 — US-02: Gestão de Cadastros de Alunos, Cursos e Concedentes**
+* **Prioridade:** Alta (Essencial)
+* **Perfil / Ator:** Administrador Técnico `[ADM]` / Secretaria `[SEC]`
+* **Ação (A):** Cadastrar e manter dados de alunos (com estado de matrícula), cursos (com permissão de equiparação no PPC) e empresas concedentes.
+* **Razão (R):** Fornecer a base de dados necessária para que o sistema e os avaliadores validem os requisitos de elegibilidade.
+* **Objetivo (O):** Registrar se a matrícula do estudante está *Regular* ou *Irregular* e se o PPC do curso prevê equiparação acadêmica.
+* **Responsabilidade do Sistema:** Garantir a persistência relacional com chaves estrangeiras e fornecer a consulta do status da matrícula para bloqueios automáticos.
+* **Critérios de Aceite:**
+  1. O cadastro do aluno deve registrar a situação da sua matrícula (`Regular` ou `Irregular`) (RN-01).
+  2. O cadastro de cursos deve conter a indicação booleana se a *Equiparação Acadêmica* é prevista no PPC (RN-12).
+  3. Todas as tabelas devem manter integridade referencial por chaves estrangeiras (RNF-05).
+
+---
+
+#### **Card 03 — US-03: Abertura e Anexação de Documentos de Estágio Regular (TCE e PAE)**
+* **Prioridade:** Alta (Essencial)
+* **Perfil / Ator:** Aluno `[ALU]`
+* **Ação (A):** Preencher os dados do estágio regular, declarar o responsável pelo seguro e realizar o upload dos arquivos do TCE e do PAE.
+* **Razão (R):** Dar início formal ao processo de liberação documental do estágio supervisionado.
+* **Objetivo (O):** Permitir a submissão da solicitação com a presença obrigatória dos arquivos exigidos.
+* **Responsabilidade do Sistema (Automação Técnica):** Bloquear a criação se a matrícula estiver *Irregular* (RN-01); proibir a seleção de seguro por contratação própria do aluno (RN-08); validar extensão (`.pdf`), tamanho máximo, salvamento em diretório seguro e titularidade (RN-15); e **bloquear o envio à Secretaria caso os arquivos do TCE e PAE não estejam anexados** (RN-03). **O sistema NÃO faz leitura de texto por OCR, validação automática de conteúdo ou checagem de autenticidade dos documentos**.
+* **Responsabilidade Humana:** Nenhuma nesta etapa (ação exclusiva do aluno).
+* **Critérios de Aceite:**
+  1. Bloquear o envio caso a matrícula do aluno esteja registrada como *Irregular* (RN-01, CA-01).
+  2. Impedir a transição de estado para "Em conferência" se os arquivos de TCE e PAE não estiverem salvos no sistema (RN-03, CA-02).
+  3. Proibir que o aluno selecione "Contratação própria" no formulário de seguro (RN-08).
+  4. Validar formato, tamanho e titularidade no upload sem expor o caminho público com o nome original do arquivo (RN-15, RNF-01).
 
 ---
 
 #### **Card 04 — US-04: Abertura de Solicitação de Equivalência ou Equiparação**
-* **Prioridade:** Alta
-* **Perfil / Ator:** Aluno (`ALU`)
-* **Ação (A):** Abrir solicitação de "Equivalência Profissional" ou "Equiparação Acadêmica" anexando as comprovações.
-* **Razão (R):** Para requerer o aproveitamento de carga horária por experiência profissional ou projetos acadêmicos.
-* **Objetivo (O):** Garantir que apenas processos com documentação técnica e previsão no PPC sejam submetidos.
-
-**Checklist / Critérios de Aceite:**
-- [ ] **CA-04.1:** Exigir comprovação de vínculo, descrição técnica e carga horária para solicitações de equivalência (RN-11).
-- [ ] **CA-04.2:** Se a equiparação não tiver previsão no PPC do curso, o sistema deve impedir o deferimento automático (RN-12, CA-07).
-- [ ] **CA-04.3:** Armazenar anexos em diretório privado associado à solicitação (RN-15).
+* **Prioridade:** Alta (Essencial)
+* **Perfil / Ator:** Aluno `[ALU]`
+* **Ação (A):** Criar solicitação de "Equivalência Profissional" ou "Equiparação Acadêmica" anexando comprovantes de vínculo, descrição técnica e relatórios.
+* **Razão (R):** Requerer o aproveitamento de experiência profissional ou projetos acadêmicos para dispensa de carga horária.
+* **Objetivo (O):** Registrar o pedido e disponibilizar os arquivos para a análise da Coordenação de Curso.
+* **Responsabilidade do Sistema (Automação Técnica):** Validar formato, tamanho e salvar o upload na entidade `Documento`; verificar no cadastro de curso se a equiparação tem previsão no PPC e, caso não tenha, bloquear o deferimento automático (RN-12, CA-07). **O sistema NÃO lê nem valida a veracidade das comprovações anexadas**.
+* **Critérios de Aceite:**
+  1. Exigir o upload de arquivos comprobatórios de vínculo/atividade e carga horária para solicitações de equivalência (RN-11).
+  2. Se o curso não possuir previsão no PPC para equiparação, o sistema deve impedir o deferimento automático e encaminhar à regra institucional de exceção (RN-12, CA-07).
 
 ---
 
 #### **Card 05 — US-05: Triagem e Conferência Documental Inicial**
-* **Prioridade:** Alta
-* **Perfil / Ator:** Secretaria / Setor de Estágios (`SEC`)
-* **Ação (A):** Conferir a documentação na fila "Em conferência", aprovando o envio para a análise acadêmica ou devolvendo para ajustes.
-* **Razão (R):** Para evitar que solicitações incompletas ou com assinaturas faltantes avancem indevidamente.
-* **Objetivo (O):** Garantir a qualidade documental e registrar o motivo de eventuais pendências.
-
-**Checklist / Critérios de Aceite:**
-- [ ] **CA-05.1:** Apenas o perfil `Secretaria` pode operar solicitações no estado "Em conferência" (RN-14).
-- [ ] **CA-05.2:** Bloquear o avanço para a fase acadêmica caso falte qualquer assinatura ou via (RN-04).
-- [ ] **CA-05.3:** Ao devolver, alterar o status para "Aguardando correção" e exigir o preenchimento do motivo (CA-03).
+* **Prioridade:** Alta (Essencial)
+* **Perfil / Ator:** Secretaria / Setor de Estágios `[SEC]`
+* **Ação (A):** Visualizar a fila de solicitações em "Em conferência", conferir visualmente a integridade dos anexos e encaminhar para a análise acadêmica ou devolver ao aluno com justificativa.
+* **Razão (R):** Evitar que processos com vias faltantes, documentos incompletos ou falta de assinaturas avancem indevidamente para os professores.
+* **Objetivo (O):** Garantir a conferência formal e registrar o motivo de eventuais pendências no banco de dados.
+* **Responsabilidade do Sistema (Automação Técnica):** Restringir o acesso da etapa ao perfil `Secretaria` (RN-14); fornecer a interface de visualização dos arquivos PDF; persistir a mudança de status e gravar imutavelmente o motivo da devolução na tabela `HistoricoStatus` (RN-14, RNF-06).
+* **Responsabilidade Humana (Secretaria):** **Analisar visualmente se os arquivos do TCE e PAE contêm todas as vias necessárias e se as assinaturas das partes foram efetuadas** (RN-03, RN-04). Se houver pendências, selecionar "Aguardando correção" e preencher a justificativa obrigatória.
+* **Critérios de Aceite:**
+  1. Apenas o perfil `Secretaria` pode operar a solicitação no estado "Em conferência" (RN-14).
+  2. A Secretaria fica impedida de encaminhar para a fase acadêmica se identificar visualmente documentos incompletos ou sem assinatura (RN-04).
+  3. Ao devolver para "Aguardando correção", é obrigatório o preenchimento do motivo detalhado da devolução na tabela `HistoricoStatus` (CA-03, RN-14).
 
 ---
 
 #### **Card 06 — US-06: Reenvio e Correção de Pendências pelo Aluno**
-* **Prioridade:** Alta
-* **Perfil / Ator:** Aluno (`ALU`)
-* **Ação (A):** Consultar os motivos da devolução, anexar novos arquivos e reenviar o processo para conferência.
-* **Razão (R):** Para sanar os problemas apontados pela Secretaria ou Professores e dar sequência ao processo.
-* **Objetivo (O):** Atualizar os documentos preservando o histórico completo de versões anteriores.
-
-**Checklist / Critérios de Aceite:**
-- [ ] **CA-06.1:** Permitir edição apenas quando o status for "Aguardando correção".
-- [ ] **CA-06.2:** Manter o histórico de arquivos antigos sem sobrescrever fisicamente as versões anteriores (CA-04).
-- [ ] **CA-06.3:** Atualizar o status para "Reenviado" / "Em conferência" e registrar a ação na auditoria (RN-14).
+* **Prioridade:** Alta (Essencial)
+* **Perfil / Ator:** Aluno `[ALU]`
+* **Ação (A):** Consultar as justificativas de devolução registradas, substituir/anexar novos documentos e reenviar o processo para conferência.
+* **Razão (R):** Sanar as pendências apontadas pela Secretaria ou Professores e dar continuidade ao workflow.
+* **Objetivo (O):** Atualizar a documentação sem perder o histórico das versões anteriores.
+* **Responsabilidade do Sistema (Automação Técnica):** Permitir a alteração de anexos apenas quando a solicitação estiver no estado "Aguardando correção"; **armazenar o novo arquivo mantendo a rastreabilidade do histórico anterior sem sobrescrevê-lo** (CA-04); transicionar o status para "Em conferência" e registrar a ação em `HistoricoStatus` (RN-14).
+* **Critérios de Aceite:**
+  1. Permitir inclusão/substituição de anexos apenas quando o status for "Aguardando correção".
+  2. Preservar o histórico dos arquivos anteriores sem apagar as versões enviadas previamente (CA-04).
+  3. Atualizar o status para "Em conferência" e gravar a transição na trilha de auditoria (RN-14).
 
 ---
 
-#### **Card 07 — US-07: Avaliação Técnica e Pedagógica do PAE**
-* **Prioridade:** Alta
-* **Perfil / Ator:** Professor Responsável (`PROF`)
-* **Ação (A):** Avaliar o Plano de Atividades de Estágio (PAE) quanto à duração, técnicas e compatibilidade com o curso.
-* **Razão (R):** Para assegurar o valor pedagógico e a coerência acadêmica do estágio.
-* **Objetivo (O):** Emitir parecer técnico fundamentado ou devolver o plano para adequações.
-
-**Checklist / Critérios de Aceite:**
-- [ ] **CA-07.1:** O PAE deve conter descrição das atividades, técnicas e cronograma (RN-05).
-- [ ] **CA-07.2:** Se for considerado incompatível, o professor deve obrigatoriamente registrar a justificativa e devolver a solicitação para "Aguardando correção" (RN-06, CA-05).
-- [ ] **CA-07.3:** Se aprovado, transicionar para "Aguardando assinatura".
+#### **Card 07 — US-07: Avaliação Técnico-Pedagógica do PAE**
+* **Prioridade:** Alta (Essencial)
+* **Perfil / Ator:** Professor Responsável `[PROF]`
+* **Ação (A):** Analisar o Plano de Atividades de Estágio (PAE) e emitir parecer motivado de aprovação ou devolução no sistema.
+* **Razão (R):** Garantir que o conteúdo das atividades, técnicas e cronograma sejam compatíveis com o curso do aluno.
+* **Objetivo (O):** Registrar o parecer técnico pedagógico e orientar o avanço do processo ou ajustes necessários.
+* **Responsabilidade do Sistema (Automação Técnica):** Disponibilizar a visualização dos dados e anexos do PAE; registrar o resultado na tabela `Parecer` (com justificativa, data e ID do professor) e atualizar o status em `HistoricoStatus` (RN-14). **O sistema NÃO valida autonomamente a coerência pedagógica do PAE**.
+* **Responsabilidade Humana (Professor):** **Avaliar o mérito do PAE quanto às atividades descritas, técnicas empregadas, duração e compatibilidade curricular** (RN-05). Caso considere incompatível, transicionar a solicitação para "Aguardando correção" informando a justificativa técnica antes da etapa de assinatura (RN-06, CA-05).
+* **Critérios de Aceite:**
+  1. O professor deve julgar a compatibilidade das atividades e técnicas do PAE com o curso (RN-05).
+  2. Se o PAE for incompatível, o sistema obriga o preenchimento da justificativa na tabela `Parecer` e `HistoricoStatus`, retornando para "Aguardando correção" (RN-06, CA-05).
+  3. Se aprovado, transicionar para "Aguardando assinatura" e registrar parecer favorável.
 
 ---
 
 #### **Card 08 — US-08: Análise Acadêmica de Equivalência e Equiparação**
-* **Prioridade:** Alta
-* **Perfil / Ator:** Coordenação do Curso (`COORD`) / Professor Responsável (`PROF`)
-* **Ação (A):** Avaliar pedidos de equivalência/equiparação registrando a decisão: *Deferido*, *Parcial* ou *Indeferido*.
-* **Razão (R):** Para formalizar a dispensa de horas com base na documentação comprobatória e no PPC.
-* **Objetivo (O):** Computar com precisão as horas reconhecidas e motivar o resultado final.
-
-**Checklist / Critérios de Aceite:**
-- [ ] **CA-08.1:** Permitir apenas as decisões *Deferido Integralmente*, *Deferido Parcialmente* ou *Indeferido*, exigindo justificativa obrigatória (RN-13).
-- [ ] **CA-08.2:** Em caso de deferimento parcial, obrigatoriamente registrar a quantidade de horas aceitas no sistema (CA-08).
-- [ ] **CA-08.3:** Salvar o ID do avaliador e carimbo de data/hora na tabela de pareceres (RN-14).
+* **Prioridade:** Alta (Essencial)
+* **Perfil / Ator:** Coordenação do Curso `[COORD]` / Professor Responsável `[PROF]`
+* **Ação (A):** Avaliar a documentação comprobatória de equivalência/equiparação e registrar a decisão acadêmica no sistema.
+* **Razão (R):** Formalizar o aproveitamento de carga horária por experiência profissional ou projetos acadêmicos previstos no PPC.
+* **Objetivo (O):** Computar as horas reconhecidas e motivar o resultado aprovado ou indeferido.
+* **Responsabilidade do Sistema (Automação Técnica):** Disponibilizar os campos para o registro do resultado e computar as horas aceitas no banco de dados.
+* **Responsabilidade Humana (Coordenação/Professor):** **Analisar as comprovações anexadas e deliberar sobre o reconhecimento de horas**. A decisão deve aceitar obrigatoriamente os resultados *Deferido Integralmente*, *Deferido Parcialmente* ou *Indeferido*, sendo indispensável a redação de justificativa motivada na tabela `Parecer` (RN-13).
+* **Critérios de Aceite:**
+  1. A interface e o backend devem aceitar apenas os resultados *Deferido Integralmente*, *Deferido Parcialmente* ou *Indeferido*, exigindo justificativa textual (RN-13).
+  2. Quando a decisão for *Deferido Parcialmente*, a quantidade de horas aproveitadas deve ser registrada obrigatoriamente no sistema (CA-08).
+  3. Salvar o ID do avaliador e o carimbo de data/hora na tabela `Parecer` (RN-14).
 
 ---
 
 #### **Card 09 — US-09: Formalização e Assinatura Simulada Final**
-* **Prioridade:** Alta
-* **Perfil / Ator:** Direção (`DIR`)
-* **Ação (A):** Visualizar o dossiê consolidado e registrar a assinatura/ciência simulada do processo.
-* **Razão (R):** Concluir a última etapa formal de aprovação da solicitação de estágio regular.
-* **Objetivo (O):** Impedir assinaturas precoces e garantir a precedência das validações anteriores.
-
-**Checklist / Critérios de Aceite:**
-- [ ] **CA-09.1:** A Direção deve ser a última instância a assinar (RN-07).
-- [ ] **CA-09.2:** O backend deve recusar a assinatura se a solicitação não possuir as aprovações da Secretaria e do Professor (CA-06).
-- [ ] **CA-09.3:** Registrar o status "Formalizado" exibindo mensagem de que a etapa é simulada sem valor jurídico externo (RN-16).
+* **Prioridade:** Alta (Essencial)
+* **Perfil / Ator:** Direção `[DIR]`
+* **Ação (A):** Visualizar o dossiê aprovado e registrar a assinatura/ciência simulada do processo.
+* **Razão (R):** Concluir a última etapa de formalização do fluxo de liberação do estágio regular.
+* **Objetivo (O):** Registrar o aceite final no sistema garantindo a precedência estrita das análises anteriores.
+* **Responsabilidade do Sistema (Automação Técnica):** Exibir o compilado dos pareceres e documentos; **recusar qualquer tentativa de assinatura se as fases da Secretaria e dos Professores não estiverem concluídas** (RN-07, CA-06); gravar a transição para "Formalizado" / "Em execução" informando que o registro possui fim demonstrativo e **não substitui assinatura oficial homologada** (RN-16).
+* **Responsabilidade Humana (Direção):** **Assinar/registrar a ciência como última instância formalizadora após confirmar as validações prévias** (RN-07).
+* **Critérios de Aceite:**
+  1. A Direção deve ser a última instância a assinar (RN-07).
+  2. O backend deve recusar a transição caso o processo não possua as aprovações prévias da Secretaria e do Professor (CA-06).
+  3. Exibir o aviso explícito de que a assinatura é simulada para fins acadêmicos e não possui valor de assinatura eletrônica oficial (RN-16).
 
 ---
 
-#### **Card 10 — US-10: Submissão e Avaliação de Relatórios de Acompanhamento**
-* **Prioridade:** Alta
-* **Perfil / Ator:** Aluno (`ALU`) / Professor Responsável (`PROF`)
-* **Ação (A):** Submeter relatórios periódicos e finais de estágio para avaliação do orientador.
-* **Razão (R):** Cumprir a obrigatoriedade legal de acompanhamento da execução do estágio.
-* **Objetivo (O):** Controlar prazos, aprovar relatórios e encerrar o estágio.
-
-**Checklist / Critérios de Aceite:**
-- [ ] **CA-10.1:** Exigir relatórios periódicos em intervalos de no máximo 6 meses (RN-09).
-- [ ] **CA-10.2:** Se um relatório for devolvido pelo professor, a conclusão do estágio deve permanecer bloqueada até o reenvio (CA-10).
-- [ ] **CA-10.3:** Impedir a abertura de um novo estágio regular se o anterior não estiver totalmente concluído (RN-10).
+#### **Card 10 — US-10: Submissão e Avaliação de Relatórios de Acompanhamento e Encerramento**
+* **Prioridade:** Alta (Essencial)
+* **Perfil / Ator:** Aluno `[ALU]` / Professor Responsável `[PROF]`
+* **Ação (A):** Submeter relatórios periódicos e finais de estágio para que o professor avalie o cumprimento da carga horária e homologue o encerramento.
+* **Razão (R):** Cumprir a exigência legal de acompanhamento da execução do estágio.
+* **Objetivo (O):** Controlar o envio dos relatórios dentro dos prazos e registrar a conclusão ou devolução por pendências.
+* **Responsabilidade do Sistema (Automação Técnica):** Controlar os prazos de envio (intervalos \\(\le\\) 6 meses ou relatórios parciais/finais em 240h) (RN-09); **bloquear a liberação de um novo estágio regular se o anterior não estiver concluído** (RN-10); e persistir a transição de estado final em `HistoricoStatus` (RN-14).
+* **Responsabilidade Humana (Professor):** **Analisar o conteúdo dos relatórios de acompanhamento e o cumprimento das horas declaradas pelo aluno** (RN-09). Se o relatório for considerado inadequado, solicitar correção na tabela `Parecer`, mantendo a conclusão do estágio bloqueada (CA-10).
+* **Critérios de Aceite:**
+  1. Exigir envio de relatórios em intervalos não superiores a 6 meses ou metade/término para 240h (RN-09).
+  2. Se o relatório final for devolvido pelo professor, a conclusão do estágio deve permanecer bloqueada no sistema (CA-10).
+  3. Impedir o início de um novo estágio regular enquanto o anterior não estiver finalizado e com documentação entregue (RN-10).
 
 ---
 
 #### **Card 11 — US-11: Trilha de Auditoria e Histórico de Mudança de Status**
-* **Prioridade:** Alta
-* **Perfil / Ator:** Todos os Perfis (`ALU`, `SEC`, `PROF`, `COORD`, `DIR`, `ADM`)
-* **Ação (A):** Consultar a linha do tempo com a sequência imutável de alterações do processo.
-* **Razão (R):** Fornecer auditabilidade e transparência completa sobre o fluxo administrativo.
-* **Objetivo (O):** Gravar automaticamente o ator, data/hora, motivo e a transição efetuada.
-
-**Checklist / Critérios de Aceite:**
-- [ ] **CA-11.1:** A cada mudança de estado, a API deve inserir um registro na tabela `HistoricoStatus` (RN-14, RNF-06).
-- [ ] **CA-11.2:** Exibir a linha do tempo visualmente na tela de detalhes da solicitação (CA-11).
-- [ ] **CA-11.3:** Bloquear qualquer operação de edição ou exclusão dos registros de auditoria.
+* **Prioridade:** Alta (Essencial)
+* **Perfil / Ator:** Todos os Perfis `[ALU, SEC, PROF, COORD, DIR, ADM]`
+* **Ação (A):** Visualizar a linha do tempo com o histórico imutável das alterações e pareceres do processo.
+* **Razão (R):** Fornecer total transparência, rastreabilidade e auditabilidade sobre quem executou cada transição administrativa.
+* **Objetivo (O):** Gravar automaticamente a ação de cada ator com motivo, carimbo de data/hora e transição de estado.
+* **Responsabilidade do Sistema (Automação Técnica):** **A cada mudança de estado no workflow, gravar imutavelmente na tabela `HistoricoStatus` os campos `id`, `solicitacao_id`, `status_anterior`, `status_novo`, `autor_id`, `motivo` e `data_hora`** (RN-14, RNF-06). Bloquear qualquer rota de edição ou exclusão dessa tabela.
+* **Critérios de Aceite:**
+  1. Qualquer alteração de status deve inserir um registro imutável na tabela `HistoricoStatus` (RN-14, RNF-06).
+  2. Exibir visualmente a linha do tempo com a data/hora, o responsável, o motivo e a transição realizada ao consultar o detalhe da solicitação (CA-11).
 
 ---
 
-### 🟡 MÉDIA PRIORIDADE — PAINÉIS E UTILITÁRIOS
+### 🟡 **MÉDIA PRIORIDADE — UTILITÁRIOS E PAINÉIS COMPLEMENTARES**
 
 #### **Card 12 — US-12: Pesquisa e Filtros de Solicitações**
 * **Prioridade:** Média
-* **Perfil / Ator:** Secretaria (`SEC`) / Coordenação (`COORD`)
-* **Ação (A):** Filtrar a listagem de processos por status, curso, modalidade e nome do aluno.
-* **Razão (R):** Otimizar a localização de solicitações na rotina operacional.
-* **Objetivo (O):** Fornecer busca rápida com suporte a telas de celular e desktop.
-
-**Checklist / Critérios de Aceite:**
-- [ ] **CA-12.1:** Permitir a combinação de múltiplos filtros na consulta (RF-09).
-- [ ] **CA-12.2:** Garantir navegação responsiva em telas de dispositivos móveis sem quebra de leiaute (RNF-03, CA-12).
-- [ ] **CA-12.3:** Implementar componentes com acessibilidade via teclado e contraste adequado (RNF-04).
+* **Perfil / Ator:** Secretaria `[SEC]` / Coordenação `[COORD]`
+* **Ação (A):** Filtrar e pesquisar solicitações por status, curso, modalidade e nome do aluno.
+* **Razão (R):** Otimizar a localização de processos na fila operacional.
+* **Objetivo (O):** Disponibilizar consulta eficiente com interface responsiva para desktop e celular.
+* **Responsabilidade do Sistema:** Executar a busca filtrada no banco de dados e apresentar o leiaute adaptável sem quebra visual em telas menores.
+* **Critérios de Aceite:**
+  1. Permitir combinar filtros de status, curso, modalidade e busca por nome de aluno (RF-09).
+  2. Garantir navegação e exibição acessíveis e responsivas em dispositivos móveis sem rolagem horizontal indevida (RNF-03, RNF-04, CA-12).
 
 ---
 
 #### **Card 13 — US-13: Dashboard Operacional de Solicitações**
 * **Prioridade:** Média
-* **Perfil / Ator:** Secretaria (`SEC`) / Coordenação (`COORD`)
-* **Ação (A):** Visualizar cartões e contadores resumidos com os totais de solicitações em cada estado.
-* **Razão (R):** Acompanhar o volume de trabalho pendente e identificar gargalos no atendimento.
-* **Objetivo (O):** Exibir métricas consolidadas em tempo real a partir do banco relacional.
-
-**Checklist / Critérios de Aceite:**
-- [ ] **CA-13.1:** Apresentar contadores numéricos para as etapas *Em conferência*, *Em análise acadêmica*, *Aguardando correção*, etc. (RF-12).
-- [ ] **CA-13.2:** Atualizar os valores dinamicamente de acordo com o perfil do usuário logado.
+* **Perfil / Ator:** Secretaria `[SEC]` / Coordenação `[COORD]`
+* **Ação (A):** Visualizar cartões e contadores resumidos com a quantidade de solicitações em cada estado.
+* **Razão (R):** Identificar gargalos operacionais e acompanhar o volume de trabalho pendente por etapa.
+* **Objetivo (O):** Apresentar painel com indicadores consolidados em tempo real a partir da base relacional.
+* **Responsabilidade do Sistema:** Calcular dinamicamente as contagens por estado conforme os registros persistidos no banco de dados.
+* **Critérios de Aceite:**
+  1. Exibir contadores com os totais de solicitações nos estados *Em conferência*, *Em análise acadêmica*, *Aguardando correção*, etc. (RF-12).
 
 ---
 
 #### **Card 14 — US-14: Exportação de Comprovante em PDF**
 * **Prioridade:** Média
-* **Perfil / Ator:** Aluno (`ALU`) / Secretaria (`SEC`)
-* **Ação (A):** Exportar o resumo da solicitação e os pareceres emitidos em formato PDF.
-* **Razão (R):** Dispor de um comprovante físico/digital sobre o andamento e conclusão do processo.
-* **Objetivo (O):** Compilar as informações com o aviso explicativo sobre o limite institucional.
+* **Perfil / Ator:** Aluno `[ALU]` / Secretaria `[SEC]`
+* **Ação (A):** Exportar o resumo da solicitação e o histórico de pareceres em formato PDF.
+* **Razão (R):** Dispor de um comprovante compilado sobre as aprovações registradas no ambiente de demonstração.
+* **Objetivo (O):** Gerar o documento em PDF contendo os dados do processo e o aviso de escopo institucional.
+* **Responsabilidade do Sistema:** Compilar os metadados da solicitação, documentos e pareceres em um arquivo PDF para download, incluindo a nota de isenção institucional.
+* **Critérios de Aceite:**
+  1. Gerar o PDF contendo dados do aluno, curso, modalidade, pareceres e histórico de auditoria (RF-11).
+  2. Incluir a declaração explícita informando que o documento foi gerado em ambiente acadêmico demonstrativo e **não possui valor de assinatura oficial ou integração com o SEI** (RN-16).
 
-**Checklist / Critérios de Aceite:**
-- [ ] **CA-14.1:** Gerar documento compilado contendo dados do aluno, PAE, pareceres e histórico de status (RF-11).
-- [ ] **CA-14.2:** O PDF deve trazer de forma visível o texto informando que se trata de uma simulação acadêmica (RN-16).
+---
+
+### **Resumo da Dinâmica de Responsabilidades (Sistema vs. Humano)**
+
+| Etapa / Card | Função do Sistema (Automação Técnica) | Função Humana (Secretaria / Professores / Direção) |
+| :--- | :--- | :--- |
+| **Upload de TCE e PAE (Card 03)** | Valida formato (`.pdf`), tamanho (5MB), titularidade e **bloqueia o envio se faltar arquivo**. | **Nenhuma.** O aluno realiza a anexação direta. |
+| **Triagem Documental (Card 05)** | Restringe acesso ao perfil Secretaria, salva justificativa e atualiza status para `Aguardando correção`. | **Conferência visual de assinaturas e vias.** Registra a justificativa obrigatoriamente se devolver. |
+| **Análise do PAE (Card 07)** | Exibe os dados/anexos, salva a decisão na tabela `Parecer` e registra a auditoria. | **Avaliação técnico-pedagógica de mérito.** Avalia compatibilidade do PAE e registra parecer motivado. |
+| **Equivalência / Equiparação (Card 08)** | Checa previsão no PPC (bloqueia equiparação sem PPC) e salva carga horária reconhecida. | **Julgamento de mérito.** Analisa comprovações e define se defere (integral/parcial) ou indefere com justificativa. |
+| **Formalização Final (Card 09)** | **Recusa assinatura se faltarem pareceres anteriores**; grava a ciência simulada. | **Assinatura/ciência da Direção.** Valida visualmente o dossiê consolidado e registra o aceite final. |
 
 ---
 
@@ -273,13 +337,13 @@ Os cards abaixo estão organizados por **prioridade decrescente** e utilizam a e
 
 ### 4.1 Diagrama de Entidade-Relacionamento (DER Conceitual)
 
-<img width="1431" height="982" alt="der_gestao_estagio" src="https://github.com/user-attachments/assets/482c8c45-a03f-4e07-8d31-723adefc96aa" />
+<img width="1431" height="982" alt="der_gestao_estagio" src="img/der_gestao_estagio.png" />
 
 ---
 
 ### 4.2 Diagrama de Sequência (Workflow do Processo)
 
-<img width="1390" height="3102" alt="sequencia_gestao_estagio" src="https://github.com/user-attachments/assets/1484cdd6-47d0-43ad-8f3f-cac5690f1058" />
+<img width="1390" height="3102" alt="sequencia_gestao_estagio" src="img/sequencia_gestao_estagio.png" />
 
 ---
 
